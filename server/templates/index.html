@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مانیتور ماینرها</title>
+<link rel="stylesheet" href="/m1191/static/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>مانیتور ماینرها</h1>
+  <span id="status" class="status">در حال بارگذاری...</span>
+</header>
+<main id="grid" class="grid"></main>
+<script>
+const API = "/api/miners";
+function fmt(v){ if(v===null||v===undefined||v==="") return "-"; return v; }
+function getHash(m){
+  const s = m.summary;
+  if(!s) return "-";
+  if(Array.isArray(s)){ const x=s[0]||{}; const v=x["MHS 5s"]||x["MHS av"]||x["HS RT"]; if(v) return (v/1e6).toFixed(2)+" TH/s"; }
+  if(typeof s==="object"){
+    const v = s["hash-realtime"]||s["hash-average"]||s["hash-1min"];
+    if(v) return Number(v).toFixed(2)+" TH/s";
+  }
+  return "-";
+}
+function getTemp(m){
+  const e = m.edevs;
+  const temps=[];
+  if(Array.isArray(e)){ e.forEach(d=>{ if(d["chip-temp-max"]!=null) temps.push(d["chip-temp-max"]); if(d["Chip Temp Max"]!=null) temps.push(d["Chip Temp Max"]); if(d["Temperature"]!=null) temps.push(d["Temperature"]); }); }
+  const s=m.summary;
+  if(s && !Array.isArray(s) && s["chip-temp-max"]!=null) temps.push(s["chip-temp-max"]);
+  if(!temps.length) return "-";
+  return Math.max(...temps).toFixed(1)+"°C";
+}
+function getPower(m){
+  const s=m.summary;
+  if(!s) return "-";
+  if(Array.isArray(s)){ const x=s[0]||{}; if(x["Power"]) return x["Power"]+" W"; }
+  if(typeof s==="object"){
+    if(s["power-realtime"]) return s["power-realtime"]+" W";
+    if(s["power-5min"]) return Math.round(s["power-5min"])+" W";
+  }
+  return "-";
+}
+function getUptime(m){
+  const s=m.summary;
+  if(!s) return "-";
+  if(Array.isArray(s)){ const x=s[0]||{}; if(x["Uptime"]) return x["Uptime"]+" s"; if(x["Elapsed"]) return x["Elapsed"]+" s"; }
+  if(typeof s==="object"){
+    if(s["elapsed"]) return s["elapsed"]+" s";
+  }
+  return "-";
+}
+function getPoolName(m){
+  const p=m.pools;
+  if(Array.isArray(p) && p.length){
+    const a = p[0].account || p[0].User || p[0].user;
+    if(a) return a;
+  }
+  return null;
+}
+function getAccepted(m){
+  const s=m.summary; const p=m.pools;
+  if(Array.isArray(p) && p.length){
+    const a=p.reduce((t,x)=>t+(Number(x.Accepted)||0),0);
+    const r=p.reduce((t,x)=>t+(Number(x.Rejected)||0),0);
+    return {a,r};
+  }
+  if(s && !Array.isArray(s)){ return {a:"-",r:"-"}; }
+  if(Array.isArray(s) && s[0]){
+    return {a:s[0].Accepted??"-", r:s[0].Rejected??"-"};
+  }
+  return {a:"-",r:"-"};
+}
+function getRejectPercent(m){
+  const p=m.pools;
+  if(Array.isArray(p) && p.length){
+    const vals=p.map(x=>x["reject-percent"]??x["Pool Rejected%"]).filter(v=>v!=null);
+    if(vals.length) return Math.max(...vals).toFixed(2)+"%";
+  }
+  const s=m.summary;
+  if(s && !Array.isArray(s) && s["power-on-stats"]){ return (s["power-on-stats"]["reject-percent"]??"-")+"%"; }
+  return "-";
+}
+function render(miners){
+  const grid=document.getElementById("grid");
+  grid.innerHTML="";
+  const ips=Object.keys(miners).sort();
+  if(!ips.length){ grid.innerHTML="<div class='empty'>داده‌ای دریافت نشده است.</div>"; return; }
+  ips.forEach(ip=>{
+    const m=miners[ip];
+    const name = getPoolName(m) || ("ماینر "+ip);
+    const acc=getAccepted(m);
+    const offline = m.offline || (Date.now()/1000 - (m.received_at||0) > 60);
+    const card=document.createElement("div");
+    card.className="card"+(offline?" offline":"");
+    const poolsHtml = Array.isArray(m.pools) ? m.pools.map(p=>{
+      const user = p.account||p.User||p.user||"-";
+      const url = p.url||p.URL||"-";
+      const status = p.status||p.Status||"-";
+      const active = (p["stratum-active"]===true || String(p["Stratum Active"]).toLowerCase()==="true" || String(status).toLowerCase()==="alive");
+      return `<div class="pool ${active?"active":"inactive"}"><div class="pool-user">${user}</div><div class="pool-url">${url}</div><div class="pool-status">${status}</div></div>`;
+    }).join("") : "<div class='muted'>-</div>";
+    const errors = m.errors ? `<div class="errors">خطا: ${JSON.stringify(m.errors).slice(0,300)}</div>` : "";
+    const edevsHtml = Array.isArray(m.edevs) ? m.edevs.map(d=>{
+      const slot = d.slot ?? d.Slot ?? d.id ?? "-";
+      const hr = d["hash-average"] ?? d["MHS av"];
+      const hrStr = hr ? (Number(hr)>1000? (hr/1e6).toFixed(2)+" TH/s" : hr) : "-";
+      const tmin = d["chip-temp-min"] ?? d["Chip Temp Min"] ?? "-";
+      const tavg = d["chip-temp-avg"] ?? d["Chip Temp Avg"] ?? "-";
+      const tmax = d["chip-temp-max"] ?? d["Chip Temp Max"] ?? "-";
+      return `<div class="chip">هشبرد ${slot}: ${hrStr} | دما ${tmin}/${tavg}/${tmax}</div>`;
+    }).join("") : "";
+    card.innerHTML = `
+      <div class="card-head">
+        <div>
+          <div class="miner-name">${name}</div>
+          <div class="miner-ip">${ip}</div>
+        </div>
+        <div class="badge ${offline?"off":"on"}">${offline?"آفلاین":"آنلاین"}</div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span>هشریت</span><strong>${getHash(m)}</strong></div>
+        <div class="metric"><span>پذیرفته</span><strong>${fmt(acc.a)}</strong></div>
+        <div class="metric"><span>رد شده</span><strong>${fmt(acc.r)}</strong></div>
+        <div class="metric"><span>درصد رد</span><strong>${getRejectPercent(m)}</strong></div>
+        <div class="metric"><span>دما (max)</span><strong>${getTemp(m)}</strong></div>
+        <div class="metric"><span>توان</span><strong>${getPower(m)}</strong></div>
+        <div class="metric"><span>مدت کار</span><strong>${getUptime(m)}</strong></div>
+      </div>
+      <div class="section-title">چیپ‌ها</div>
+      <div class="chips">${edevsHtml||"-"}</div>
+      <div class="section-title">Pool ها</div>
+      <div class="pools">${poolsHtml}</div>
+      ${errors}
+      <div class="updated">آخرین دریافت: ${m.received_at? new Date(m.received_at*1000).toLocaleTimeString() : "-"}</div>
+    `;
+    grid.appendChild(card);
+  });
+}
+async function refresh(){
+  try{
+    const r=await fetch(API);
+    const data=await r.json();
+    render(data);
+    document.getElementById("status").textContent="بروزرسانی: "+new Date().toLocaleTimeString();
+  }catch(e){
+    document.getElementById("status").textContent="خطا در ارتباط";
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
