@@ -2,156 +2,592 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مانیتور ماینرها</title>
-<link rel="stylesheet" href="/m1191/static/style.css">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Miner Panel — داشبورد</title>
+<style>
+
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:400;font-display:swap;src:url('/static/fonts/Vazirmatn-Regular.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:500;font-display:swap;src:url('/static/fonts/Vazirmatn-Medium.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:600;font-display:swap;src:url('/static/fonts/Vazirmatn-SemiBold.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:700;font-display:swap;src:url('/static/fonts/Vazirmatn-Bold.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:800;font-display:swap;src:url('/static/fonts/Vazirmatn-ExtraBold.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:900;font-display:swap;src:url('/static/fonts/Vazirmatn-Black.woff2') format('woff2')}
+
+:root{
+  --bg:#050811;--bg2:#0a0f1e;--card:rgba(14,20,38,.9);--card2:rgba(20,28,50,.9);--border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.14);
+  --text:#f0f4ff;--muted:#8a93b5;--muted2:#5a6380;
+  --accent:#00d4ff;--accent2:#7c3aed;--accent3:#f472b6;
+  --ok:#10b981;--warn:#f59e0b;--bad:#ef4444;
+  --radius:20px;--radius-sm:14px;
+  --shadow:0 8px 32px rgba(0,0,0,.4);
+  --glow:0 0 40px rgba(0,212,255,.15);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{height:100%}
+body{font-family:'Vazirmatn',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:clip;-webkit-font-smoothing:antialiased}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse 900px 700px at 10% -5%,rgba(0,212,255,.08) 0%,transparent 55%),radial-gradient(ellipse 800px 600px at 95% 105%,rgba(124,58,237,.1) 0%,transparent 55%);pointer-events:none;z-index:0}
+.bg-grid{position:fixed;inset:0;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);background-size:50px 50px;pointer-events:none;z-index:0;mask-image:radial-gradient(ellipse 70% 70% at 50% 50%,black 20%,transparent 75%)}
+
+/* Header */
+header{position:fixed;top:0;left:0;right:0;z-index:90;background:rgba(5,8,17,.95);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#headerSpacer{display:block;width:100%;height:0}
+.header-inner{max-width:1400px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+.logo-icon{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:20px;box-shadow:var(--glow);flex-shrink:0}
+.logo-text h1{font-size:18px;font-weight:800;letter-spacing:-.3px;line-height:1.2}
+.logo-text p{font-size:11px;color:var(--muted);margin-top:1px}
+.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--border);padding:7px 13px;border-radius:99px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
+/* شمارش دستگاه‌ها: کل خاکستری، روشن سبز، خاموش قرمز */
+.counts{gap:12px}
+.cnt{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+.cnt b{font-size:13px;font-weight:800;line-height:1}
+.cnt-all,.cnt-all b{color:var(--muted)}
+.cnt-on,.cnt-on b{color:var(--ok)}
+.cnt-off,.cnt-off b{color:var(--bad)}
+.btn{border:none;border-radius:var(--radius-sm);padding:9px 16px;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600;transition:transform .15s,filter .2s,box-shadow .2s,background .2s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn-primary{color:#050811;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 4px 16px rgba(0,212,255,.25)}
+.btn-primary:hover{filter:brightness(1.1);transform:translateY(-1px);box-shadow:0 6px 20px rgba(0,212,255,.35)}
+.btn-ghost{color:var(--text);background:var(--card);border:1px solid var(--border)}
+.btn-ghost:hover{background:var(--card2);border-color:var(--border2)}
+.btn-danger{color:#fff;background:linear-gradient(135deg,#ef4444,#dc2626);box-shadow:0 4px 16px rgba(239,68,68,.25)}
+.btn-danger:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.btn-warn{color:#050811;background:linear-gradient(135deg,var(--warn),#d97706);box-shadow:0 4px 16px rgba(245,158,11,.2)}
+.btn-warn:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.btn-sm{padding:7px 13px;font-size:12px}
+.btn:active{transform:translateY(0)}
+
+/* Main */
+main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 auto}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+
+/* Card */
+.card{background:linear-gradient(180deg,#161f38,#0c1223);border:1px solid rgba(120,160,255,.16);border-radius:var(--radius);padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.04),inset 0 1px 0 rgba(255,255,255,.06);transition:transform .3s cubic-bezier(.4,0,.2,1),border-color .3s,box-shadow .3s;position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;inset:0;background:radial-gradient(500px 250px at 100% 0%,rgba(0,212,255,.05),transparent 60%);pointer-events:none}
+.card:hover{transform:translateY(-4px);border-color:rgba(120,160,255,.38);box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 1px rgba(120,160,255,.2),var(--glow)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px;gap:10px;position:relative}
+.worker-name{font-size:20px;font-weight:900;letter-spacing:-.3px;background:linear-gradient(135deg,var(--text),var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.2;word-break:break-all}
+.worker-ip{font-size:11px;color:var(--muted2);margin-top:3px;font-family:'SF Mono',Consolas,monospace;letter-spacing:.3px}
+.badge{font-size:11px;padding:5px 12px;border-radius:99px;font-weight:700;letter-spacing:.3px;display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+.badge .dot{width:6px;height:6px;border-radius:50%}
+.badge.ok{background:rgba(16,185,129,.12);color:var(--ok);border:1px solid rgba(16,185,129,.3)}
+.badge.ok .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.badge.bad{background:rgba(239,68,68,.12);color:var(--bad);border:1px solid rgba(239,68,68,.3)}
+.badge.bad .dot{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.badge.warn{background:rgba(245,158,11,.12);color:var(--warn);border:1px solid rgba(245,158,11,.3)}
+.badge.warn .dot{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+
+/* Temp */
+.temp-block{margin:14px 0 12px}
+.temp-label{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:8px}
+.temp-label .val{font-size:16px;font-weight:800}
+.tempbar{position:relative;height:14px;border-radius:99px;background:linear-gradient(90deg,#10b981 0%,#84cc16 25%,#f59e0b 50%,#f97316 75%,#ef4444 100%);overflow:hidden;box-shadow:inset 0 2px 4px rgba(0,0,0,.4)}
+.tempbar-fill{position:absolute;right:0;top:0;bottom:0;background:rgba(0,0,0,.6);transition:width .7s cubic-bezier(.4,0,.2,1)}
+.tempbar-val{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);white-space:nowrap;pointer-events:none}
+.temp-scale{display:flex;justify-content:space-between;font-size:10px;color:var(--muted2);margin-top:5px;font-weight:500}
+.chips-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;justify-content:flex-start}
+.chip-pill{display:inline-flex;align-items:center;gap:5px;background:rgba(5,8,17,.5);border:1px solid var(--border);border-radius:99px;padding:4px 10px;font-size:11px;transition:border-color .2s}
+.chip-pill:hover{border-color:var(--border2)}
+.chip-pill .chip-idx{color:var(--muted);font-weight:600}
+.chip-pill .chip-val{font-weight:800}
+
+/* Stats */
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:14px 0}
+.stat{background:rgba(5,8,17,.5);border:1px solid var(--border);border-radius:12px;padding:12px 8px;text-align:center;transition:border-color .2s,transform .2s}
+.stat:hover{border-color:var(--border2);transform:translateY(-1px)}
+.stat .v{font-size:18px;font-weight:800;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.2}
+.stat .l{font-size:10px;color:var(--muted);margin-top:4px;font-weight:500}
+
+/* Meta */
+.meta-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(35,43,74,.5);font-size:12px}
+.meta-row:last-of-type{border-bottom:none}
+.meta-row .k{color:var(--muted)}
+.meta-row .v{font-weight:600;color:var(--text)}
+
+/* Actions */
+.actions{display:flex;gap:6px;margin-top:16px;flex-wrap:wrap}
+.actions .btn{flex:1;min-width:0;justify-content:center;font-size:12px;padding:9px 8px}
+
+/* Empty */
+.empty{text-align:center;color:var(--muted);padding:80px 20px;font-size:14px}
+.empty .ico{font-size:56px;margin-bottom:16px;opacity:.4;display:block}
+
+/* Notice / diagnostics */
+.notice{border:1px solid rgba(239,68,68,.35);background:linear-gradient(180deg,rgba(239,68,68,.10),rgba(239,68,68,.03));border-radius:var(--radius);padding:16px 18px;margin-bottom:16px}
+.notice-title{font-weight:800;font-size:14px;color:var(--bad);margin-bottom:6px}
+.notice-body{font-size:12.5px;color:var(--text);line-height:1.9}
+.notice-foot{font-size:11px;color:var(--muted);margin-top:8px;direction:ltr;text-align:right}
+.card-err{margin-top:10px;font-size:11.5px;color:var(--bad);background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.22);border-radius:10px;padding:7px 10px;line-height:1.8}
+.card-ok{margin-top:10px;font-size:11.5px;color:var(--ok);background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.22);border-radius:10px;padding:7px 10px;line-height:1.8}
+
+/* Modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;z-index:100;padding:16px}
+.modal.open{display:flex;animation:fadeIn .25s}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal-box{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--border);border-radius:var(--radius);padding:24px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;box-shadow:var(--shadow);animation:slideUp .3s cubic-bezier(.4,0,.2,1)}
+@keyframes slideUp{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.modal-box h3{margin:0 0 20px;font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px}
+.modal-box h3::before{content:'✏️';font-size:18px}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600}
+.field input{width:100%;padding:12px 14px;border-radius:var(--radius-sm);border:1px solid var(--border);background:rgba(5,8,17,.6);color:var(--text);font-family:inherit;font-size:14px;transition:border-color .2s,box-shadow .2s;outline:none;direction:ltr;text-align:left}
+.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,212,255,.12)}
+.modal-actions{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+.modal-actions .btn{flex:1;min-width:120px;justify-content:center}
+
+/* Toast */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120%);background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--border);padding:14px 22px;border-radius:14px;z-index:200;transition:transform .35s cubic-bezier(.4,0,.2,1);box-shadow:var(--shadow);font-size:13px;max-width:90%;display:flex;align-items:center;gap:8px}
+.toast.show{transform:translateX(-50%) translateY(0)}
+
+/* ESP card */
+.esp-wrap{margin-bottom:16px}
+.esp-card{margin:0}
+.esp-title-row{display:flex;align-items:center;gap:12px;min-width:0}
+.esp-icon{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#10b981,var(--accent));display:grid;place-items:center;font-size:20px;box-shadow:0 0 24px rgba(0,212,255,.18);flex-shrink:0}
+.esp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:4px}
+.esp-stats .stat .v.small{font-size:13px;letter-spacing:-.2px;word-break:break-all}
+.esp-empty{font-size:12.5px;color:var(--muted);padding:8px 0 2px}
+.esp-stats .stat .v.okv{background:none;color:var(--ok);-webkit-text-fill-color:var(--ok)}
+.esp-stats .stat .v.warnv{background:none;color:var(--warn);-webkit-text-fill-color:var(--warn)}
+.meta-row .v.reset-info{direction:ltr;text-align:left;font-family:'SF Mono',Consolas,monospace;font-size:10.5px;font-weight:500;color:var(--muted);word-break:break-all;max-width:72%}
+/* miner reset log */
+.events-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.events-title{font-size:15px;font-weight:800;display:flex;align-items:center;gap:8px}
+.event-row{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid rgba(35,43,74,.5);font-size:12px}
+.event-row:last-child{border-bottom:none;padding-bottom:2px}
+.event-dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex-shrink:0;background:var(--warn);box-shadow:0 0 8px rgba(245,158,11,.5)}
+.event-row.ok .event-dot{background:var(--ok);box-shadow:0 0 8px rgba(16,185,129,.5)}
+.event-row.fail .event-dot{background:var(--bad);box-shadow:0 0 8px rgba(239,68,68,.5)}
+.event-main{flex:1;min-width:0}
+.event-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.event-ip{font-family:'SF Mono',Consolas,monospace;direction:ltr;font-weight:700}
+.event-kind{font-weight:700}
+.event-row.fail .event-kind{color:var(--bad)}
+.event-time{color:var(--muted);font-size:11px;margin-right:auto;white-space:nowrap}
+.event-detail{color:var(--muted);font-size:11.5px;margin-top:3px;line-height:1.7;word-break:break-word}
+.events-empty{font-size:12.5px;color:var(--muted);padding:6px 0 2px}
+@media(max-width:640px){.esp-stats{grid-template-columns:repeat(2,1fr)}}
+
+/* Responsive */
+@media(max-width:768px){
+  header{padding:10px 12px}
+  .header-inner{gap:8px}
+  .logo-icon{width:36px;height:36px;font-size:17px}
+  .logo-text h1{font-size:16px}
+  .logo-text p{font-size:10px}
+  .header-actions{width:100%;justify-content:space-between;gap:6px}
+  .pill{font-size:11px;padding:6px 10px}
+  .btn-sm{padding:6px 10px;font-size:11px}
+  main{padding:12px 10px}
+  .grid{grid-template-columns:1fr;gap:12px}
+  .card{padding:16px}
+  .worker-name{font-size:18px}
+  .stats{gap:6px}
+  .stat .v{font-size:16px}
+  .stat{padding:10px 6px}
+  .actions{flex-direction:column;gap:6px}
+  .actions .btn{width:100%;font-size:13px;padding:11px 12px}
+  .modal-box{padding:20px 16px;border-radius:16px}
+  .modal-actions{flex-direction:column}
+  .modal-actions .btn{width:100%}
+}
+@media(max-width:420px){
+  .stats{grid-template-columns:1fr 1fr}
+  .badge{font-size:10px;padding:4px 9px}
+  .worker-name{font-size:16px}
+  .temp-label .val{font-size:14px}
+}
+@media(max-width:360px){
+  .header-actions{flex-direction:column;align-items:stretch}
+  .pill,.header-actions .btn{width:100%;justify-content:center}
+}
+</style>
 </head>
 <body>
-<header class="top">
-  <h1>مانیتور ماینرها</h1>
-  <span id="status" class="status">در حال بارگذاری...</span>
+<div class="bg-grid"></div>
+<header>
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">⛏</div>
+      <div class="logo-text"><h1>Miner Panel</h1><p>داشبورد مدیریت ماینرها</p></div>
+    </div>
+    <div class="header-actions">
+      <span class="pill"><span class="dot"></span><span id="meta">در حال بارگذاری...</span></span>
+      <span class="pill counts">
+        <span class="cnt cnt-all">کل <b id="cntAll">–</b></span>
+        <span class="cnt cnt-on">روشن <b id="cntOn">–</b></span>
+        <span class="cnt cnt-off">خاموش <b id="cntOff">–</b></span>
+      </span>
+      <button id="refreshBtn" class="btn btn-ghost btn-sm" onclick="refreshAll()">↻ تازه‌سازی</button>
+      <form method="post" action="/m1191/logout" style="display:inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn btn-ghost btn-sm" type="submit">خروج</button>
+      </form>
+    </div>
+  </div>
 </header>
-<main id="grid" class="grid"></main>
+<div id="headerSpacer" aria-hidden="true"></div>
+<main>
+  <div id="notice" class="notice" style="display:none"></div>
+  <div class="esp-wrap" id="espWrap"></div>
+  <div class="esp-wrap" id="eventsWrap"></div>
+  <div class="grid" id="grid"><div class="empty"><span class="ico">⛏</span>در حال دریافت اطلاعات ماینرها...</div></div>
+</main>
+<div class="modal" id="poolModal">
+  <div class="modal-box">
+    <h3>ویرایش استخرها</h3>
+    <div id="poolFields"></div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="savePools()">ذخیره تغییرات</button>
+      <button class="btn btn-ghost" onclick="closeModal()">انصراف</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="manageModal">
+  <div class="modal-box">
+    <h3 id="manageTitle">مدیریت ماینر</h3>
+    <p id="manageSub" style="color:var(--muted);font-size:13px;margin:-8px 0 16px;direction:ltr;text-align:right"></p>
+    <div class="modal-actions" style="flex-direction:column">
+      <button class="btn btn-warn" style="width:100%" onclick="mRestart()">↻ ریستارت cgminer</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="mPools()">✏️ ویرایش استخر</button>
+      <button class="btn btn-danger" style="width:100%" onclick="mReboot()">⏻ ریبوت</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="mPowerOff()">⏼ خاموش کردن هش‌بورد</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="closeManage()">انصراف</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
 <script>
-const API = "/api/miners";
-function fmt(v){ if(v===null||v===undefined||v==="") return "-"; return v; }
-function getHash(m){
-  const s = m.summary;
-  if(!s) return "-";
-  if(Array.isArray(s)){ const x=s[0]||{}; const v=x["MHS 5s"]||x["MHS av"]||x["HS RT"]; if(v) return (v/1e6).toFixed(2)+" TH/s"; }
-  if(typeof s==="object"){
-    const v = s["hash-realtime"]||s["hash-average"]||s["hash-1min"];
-    if(v) return Number(v).toFixed(2)+" TH/s";
+let currentIp=null, manageIp=null, lastMinerUpdate=null;
+function timeAgo(ts){
+  if(!ts) return '—';
+  const s=Math.max(0,Math.floor(Date.now()/1000-ts));
+  if(s<60) return s+' ثانیه پیش';
+  const m=Math.floor(s/60); if(m<60) return m+' دقیقه پیش';
+  const h=Math.floor(m/60); if(h<24) return h+' ساعت پیش';
+  const d=Math.floor(h/24); return d+' روز پیش';
+}
+function renderLastUpdate(){
+  const el=document.getElementById('meta'); if(!el) return;
+  el.textContent=lastMinerUpdate?('آخرین ارتباط: '+timeAgo(lastMinerUpdate)):'بدون ارتباط';
+}
+function fmtHash(n){if(n==null)return '-';if(typeof n==='number'){if(n>1e6)return (n/1e6).toFixed(2)+' MH/s';if(n>1e3)return (n/1e3).toFixed(2)+' kH/s';return n.toFixed(0)+' H/s'}return n}
+function fmtInt(n){if(n==null)return '-';return (typeof n==='number'?Math.round(n):n)}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4500)}
+function writeMsg(r,prefix){
+  const res=(r&&r.result)||{};
+  if(res._fa) return res._fa;
+  const m=res.Msg||res.STATUS||JSON.stringify(res);
+  return (prefix?prefix+': ':'')+m;
+}
+function writeFailed(r){return String((r&&r.result&&r.result.STATUS)||'')==='E'}
+const CSRF='{{ csrf }}';
+async function api(path,opts){opts=Object.assign({cache:'no-store'},opts||{});const method=(opts.method||'GET').toUpperCase();if(method!=='GET'){opts.headers=Object.assign({'X-CSRF-Token':CSRF},opts.headers||{})}const r=await fetch(path,opts);if(r.status===401){location.href='/m1191/login';throw new Error('نیاز به ورود')}if(!r.ok){const e=await r.text();throw new Error(e||r.status)}return r.json()}
+function tempColor(t){
+  if(t==null) return '#5a6380';
+  const lo=60,hi=80;
+  let r=(t<=lo)?0:((t>=hi)?1:(t-lo)/(hi-lo));
+  const g=[16,185,129],rd=[239,68,68];
+  const c=g.map((v,i)=>Math.round(v+(rd[i]-v)*r));
+  return 'rgb('+c.join(',')+')';
+}
+function tempBar(t){
+  if(t==null) return '<div class="temp-block"><div class="temp-label"><span>دما</span><span class="val" style="color:#5a6380">-</span></div><div class="tempbar"><div class="tempbar-fill" style="width:100%"></div></div><div class="temp-scale"><span>80°C</span><span>60°C</span></div></div>';
+  const pct=Math.min(100,Math.max(0,(t/80)*100));
+  const col=tempColor(t);
+  return '<div class="temp-block"><div class="temp-label"><span>دما</span><span class="val" style="color:'+col+'">'+t.toFixed(1)+'°C</span></div><div class="tempbar"><div class="tempbar-fill" style="width:'+(100-pct)+'%"></div><span class="tempbar-val">'+t.toFixed(1)+'°C</span></div><div class="temp-scale"><span>80°C</span><span>60°C</span></div></div>';
+}
+function chipTempsHtml(ct){
+  if(!ct || !ct.length) return '';
+  const valid=ct.filter(t=>t!=null);
+  if(!valid.length) return '';
+  return '<div class="chips-row">'+ct.map((t,i)=>{
+    if(t==null) return '';
+    const col=tempColor(t);
+    return '<span class="chip-pill"><span class="chip-idx">چیپ '+(i+1)+'</span><span class="chip-val" style="color:'+col+'">'+t.toFixed(1)+'°</span></span>';
+  }).join('')+'</div>';
+}
+const REASON_FA={'no-route':'سرور مسیری به شبکهٔ ماینرها ندارد','unreachable':'میزبان در دسترس نیست','timeout':'پاسخی در مهلت مقرر نرسید','refused':'پورت 4028 بسته است','no-response':'ماینر پاسخی نداد','error':'خطای شبکه'};
+async function showDiag(){
+  const box=document.getElementById('notice'); if(!box) return;
+  let d; try{ d=await api('/api/diag'); }catch(e){ return; }
+  const all=d.miners||[];
+  const off=all.filter(x=>!x.online);
+  if(!off.length){box.style.display='none';return}
+  const reasons=[...new Set(off.map(x=>x.reason).filter(Boolean))];
+  const head=off.length===all.length?'هیچ ماینری پاسخ نمی‌دهد':('«'+off.length+'» ماینر پاسخ نمی‌دهد');
+  let why;
+  if(!d.route){
+    why='سرور هیچ مسیری به '+d.subnet+' ندارد، یعنی تونل VPN (OpenVPN روی پورت 1195) قطع است. تا وقتی روتر میکروتیک دوباره به این سرور وصل نشود، خواندن اطلاعات ماینرها ممکن نیست.';
+  }else{
+    why=reasons.map(r=>REASON_FA[r]||r).join(' • ')||'ماینرها روی پورت 4028 پاسخ نمی‌دهند.';
   }
-  return "-";
+  box.innerHTML='<div class="notice-title">⚠ '+head+'</div><div class="notice-body">'+why+'</div>'+
+    '<div class="notice-foot">'+off.map(x=>x.ip).join(' , ')+' — هر '+d.poll_interval+' ثانیه دوباره تلاش می‌شود.</div>'+
+    '<button class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="refreshAll()">بررسی دوباره</button>';
+  box.style.display='block';
 }
-function getTemp(m){
-  const e = m.edevs;
-  const temps=[];
-  if(Array.isArray(e)){ e.forEach(d=>{ if(d["chip-temp-max"]!=null) temps.push(d["chip-temp-max"]); if(d["Chip Temp Max"]!=null) temps.push(d["Chip Temp Max"]); if(d["Temperature"]!=null) temps.push(d["Temperature"]); }); }
-  const s=m.summary;
-  if(s && !Array.isArray(s) && s["chip-temp-max"]!=null) temps.push(s["chip-temp-max"]);
-  if(!temps.length) return "-";
-  return Math.max(...temps).toFixed(1)+"°C";
+function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function fmtDur(s){
+  s=Math.max(0,Math.floor(s));
+  const d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);
+  if(d)return d+' روز '+h+' ساعت';
+  if(h)return h+' ساعت '+m+' دقیقه';
+  if(m)return m+' دقیقه';
+  return s+' ثانیه';
 }
-function getPower(m){
-  const s=m.summary;
-  if(!s) return "-";
-  if(Array.isArray(s)){ const x=s[0]||{}; if(x["Power"]) return x["Power"]+" W"; }
-  if(typeof s==="object"){
-    if(s["power-realtime"]) return s["power-realtime"]+" W";
-    if(s["power-5min"]) return Math.round(s["power-5min"])+" W";
+function espSignal(r){
+  if(r==null)return{n:null,q:null,txt:''};
+  let q,txt;
+  if(r>=-50){q=100;txt='عالی'}
+  else if(r>=-60){q=85;txt='خیلی خوب'}
+  else if(r>=-70){q=65;txt='خوب'}
+  else if(r>=-80){q=40;txt='ضعیف'}
+  else{q=15;txt='خیلی ضعیف'}
+  return{n:r,q:q,txt:txt};
+}
+const RESET_REASON_FA={
+  'Power On':'روشن شدن برق',
+  'External System':'ریست خارجی (پایه ریست)',
+  'Software Watchdog':'واچ‌داگ نرم‌افزاری',
+  'Hard WDT reset':'واچ‌داگ سخت‌افزاری',
+  'Exception':'خطای نرم‌افزاری (Exception)',
+  'Software/System restart':'ریست نرم‌افزاری',
+  'Deep-Sleep Wake':'بیدار شدن از خواب عمیق',
+  'Initial Setup':'شروع اولیه'
+};
+function resetReasonFa(s){
+  if(!s) return '—';
+  const clean=String(s).replace(/\0/g,'').trim();
+  return RESET_REASON_FA[clean]||clean;
+}
+function espCardHtml(d){
+  const info=d.info||{};
+  const online=!!d.online;
+  const seen=d.last_seen;
+  const sig=espSignal(info.rssi);
+  let up=info.uptime;
+  if(up!=null&&online&&seen) up=Math.max(0,up+(Date.now()/1000-seen));
+  const vcc=info.vcc!=null?Number(info.vcc):null;
+  const vccCls=vcc==null?'':(vcc<3.0?'warnv':(vcc>=3.0&&vcc<=3.5?'okv':''));
+  const vccTxt=vcc!=null?vcc.toFixed(2)+' V':'—';
+  const cpuLoad=info.cpu_load!=null?(info.cpu_load+'%'):'—';
+  const tempC=info.temp_c!=null?Number(info.temp_c):null;
+  const hum=info.humidity!=null?Number(info.humidity):null;
+  const tempTxt=tempC!=null?tempC.toFixed(1)+' °C':'—';
+  const humTxt=hum!=null?Math.round(hum)+' %':'—';
+  const hasAny=seen||Object.keys(info).length;
+  const badge=online?'<span class="badge ok"><span class="dot"></span>آنلاین</span>':'<span class="badge bad"><span class="dot"></span>آفلاین</span>';
+  let body;
+  if(!hasAny){
+    body='<div class="esp-empty">هنوز اطلاعاتی از ESP8266 نرسیده است.</div>';
+  }else{
+    let extraRows='';
+    if(info.dht_ok===false) extraRows+='<div class="meta-row"><span class="k">سنسور DHT11</span><span class="v warnv">جواب نداد؛ سیم DATA را به D4، VCC را به 3V3 و GND را به GND وصل کن.</span></div>';
+    body='<div class="esp-stats">'+
+      '<div class="stat"><div class="v">'+(sig.n!=null?(escHtml(sig.n)+' dBm'):'—')+'</div><div class="l">سیگنال WiFi'+(sig.txt?' • '+sig.txt:'')+'</div></div>'+
+      '<div class="stat"><div class="v '+vccCls+'">'+vccTxt+'</div><div class="l">ولتاژ تغذیه</div></div>'+
+      '<div class="stat"><div class="v">'+tempTxt+'</div><div class="l">دما (DHT11)</div></div>'+
+      '<div class="stat"><div class="v">'+humTxt+'</div><div class="l">رطوبت (DHT11)</div></div>'+
+      '<div class="stat"><div class="v">'+cpuLoad+'</div><div class="l">استفاده CPU (تقریبی)</div></div>'+
+      '<div class="stat"><div class="v">'+(up!=null?fmtDur(up):'—')+'</div><div class="l">آپ‌تایم</div></div>'+
+    '</div>'+extraRows;
   }
-  return "-";
+  return '<div class="card esp-card">'+
+    '<div class="card-head">'+
+      '<div class="esp-title-row"><div class="esp-icon">📡</div><div><div class="worker-name">ESP8266</div><div class="worker-ip">فرستنده داده ماینرها</div></div></div>'+
+      badge+
+    '</div>'+body+'</div>';
 }
-function getUptime(m){
-  const s=m.summary;
-  if(!s) return "-";
-  if(Array.isArray(s)){ const x=s[0]||{}; if(x["Uptime"]) return x["Uptime"]+" s"; if(x["Elapsed"]) return x["Elapsed"]+" s"; }
-  if(typeof s==="object"){
-    if(s["elapsed"]) return s["elapsed"]+" s";
-  }
-  return "-";
-}
-function getPoolName(m){
-  const p=m.pools;
-  if(Array.isArray(p) && p.length){
-    const a = p[0].account || p[0].User || p[0].user;
-    if(a) return a;
-  }
-  return null;
-}
-function getAccepted(m){
-  const s=m.summary; const p=m.pools;
-  if(Array.isArray(p) && p.length){
-    const a=p.reduce((t,x)=>t+(Number(x.Accepted)||0),0);
-    const r=p.reduce((t,x)=>t+(Number(x.Rejected)||0),0);
-    return {a,r};
-  }
-  if(s && !Array.isArray(s)){ return {a:"-",r:"-"}; }
-  if(Array.isArray(s) && s[0]){
-    return {a:s[0].Accepted??"-", r:s[0].Rejected??"-"};
-  }
-  return {a:"-",r:"-"};
-}
-function getRejectPercent(m){
-  const p=m.pools;
-  if(Array.isArray(p) && p.length){
-    const vals=p.map(x=>x["reject-percent"]??x["Pool Rejected%"]).filter(v=>v!=null);
-    if(vals.length) return Math.max(...vals).toFixed(2)+"%";
-  }
-  const s=m.summary;
-  if(s && !Array.isArray(s) && s["power-on-stats"]){ return (s["power-on-stats"]["reject-percent"]??"-")+"%"; }
-  return "-";
-}
-function render(miners){
-  const grid=document.getElementById("grid");
-  grid.innerHTML="";
-  const ips=Object.keys(miners).sort();
-  if(!ips.length){ grid.innerHTML="<div class='empty'>داده‌ای دریافت نشده است.</div>"; return; }
-  ips.forEach(ip=>{
-    const m=miners[ip];
-    const name = getPoolName(m) || ("ماینر "+ip);
-    const acc=getAccepted(m);
-    const offline = m.offline || (Date.now()/1000 - (m.received_at||0) > 60);
-    const card=document.createElement("div");
-    card.className="card"+(offline?" offline":"");
-    const poolsHtml = Array.isArray(m.pools) ? m.pools.map(p=>{
-      const user = p.account||p.User||p.user||"-";
-      const url = p.url||p.URL||"-";
-      const status = p.status||p.Status||"-";
-      const active = (p["stratum-active"]===true || String(p["Stratum Active"]).toLowerCase()==="true" || String(status).toLowerCase()==="alive");
-      return `<div class="pool ${active?"active":"inactive"}"><div class="pool-user">${user}</div><div class="pool-url">${url}</div><div class="pool-status">${status}</div></div>`;
-    }).join("") : "<div class='muted'>-</div>";
-    const errors = m.errors ? `<div class="errors">خطا: ${JSON.stringify(m.errors).slice(0,300)}</div>` : "";
-    const edevsHtml = Array.isArray(m.edevs) ? m.edevs.map(d=>{
-      const slot = d.slot ?? d.Slot ?? d.id ?? "-";
-      const hr = d["hash-average"] ?? d["MHS av"];
-      const hrStr = hr ? (Number(hr)>1000? (hr/1e6).toFixed(2)+" TH/s" : hr) : "-";
-      const tmin = d["chip-temp-min"] ?? d["Chip Temp Min"] ?? "-";
-      const tavg = d["chip-temp-avg"] ?? d["Chip Temp Avg"] ?? "-";
-      const tmax = d["chip-temp-max"] ?? d["Chip Temp Max"] ?? "-";
-      return `<div class="chip">هشبرد ${slot}: ${hrStr} | دما ${tmin}/${tavg}/${tmax}</div>`;
-    }).join("") : "";
-    card.innerHTML = `
-      <div class="card-head">
-        <div>
-          <div class="miner-name">${name}</div>
-          <div class="miner-ip">${ip}</div>
-        </div>
-        <div class="badge ${offline?"off":"on"}">${offline?"آفلاین":"آنلاین"}</div>
-      </div>
-      <div class="metrics">
-        <div class="metric"><span>هشریت</span><strong>${getHash(m)}</strong></div>
-        <div class="metric"><span>پذیرفته</span><strong>${fmt(acc.a)}</strong></div>
-        <div class="metric"><span>رد شده</span><strong>${fmt(acc.r)}</strong></div>
-        <div class="metric"><span>درصد رد</span><strong>${getRejectPercent(m)}</strong></div>
-        <div class="metric"><span>دما (max)</span><strong>${getTemp(m)}</strong></div>
-        <div class="metric"><span>توان</span><strong>${getPower(m)}</strong></div>
-        <div class="metric"><span>مدت کار</span><strong>${getUptime(m)}</strong></div>
-      </div>
-      <div class="section-title">چیپ‌ها</div>
-      <div class="chips">${edevsHtml||"-"}</div>
-      <div class="section-title">Pool ها</div>
-      <div class="pools">${poolsHtml}</div>
-      ${errors}
-      <div class="updated">آخرین دریافت: ${m.received_at? new Date(m.received_at*1000).toLocaleTimeString() : "-"}</div>
-    `;
-    grid.appendChild(card);
-  });
-}
-async function refresh(){
+async function loadEsp(strict){
+  const wrap=document.getElementById('espWrap'); if(!wrap) return false;
   try{
-    const r=await fetch(API);
-    const data=await r.json();
-    render(data);
-    document.getElementById("status").textContent="بروزرسانی: "+new Date().toLocaleTimeString();
-  }catch(e){
-    document.getElementById("status").textContent="خطا در ارتباط";
-  }
+    const d=await api('/api/esp');
+    if(!d||typeof d!=='object') throw new Error('پاسخ نامعتبر');
+    wrap.innerHTML=espCardHtml(d);
+    return true;
+  }catch(e){ if(strict) throw e; return false; }
 }
-refresh();
-setInterval(refresh, 5000);
+const EVENT_KIND_FA={auto:'ریستارت خودکار',restart:'ریستارت cgminer',reboot:'ریبوت',power_off:'خاموش کردن',power_on:'روشن کردن'};
+function eventHtml(e){
+  const cls=e.ok===false?'fail':(e.ok===true?'ok':'');
+  const kind=EVENT_KIND_FA[e.kind]||e.kind||'رویداد';
+  const exact=e.time?new Date(e.time*1000).toLocaleString('fa-IR'):'';
+  return '<div class="event-row '+cls+'">'+
+    '<span class="event-dot"></span>'+
+    '<div class="event-main">'+
+      '<div class="event-top"><span class="event-ip">'+escHtml(e.ip)+'</span><span class="event-kind">'+escHtml(kind)+'</span><span class="event-time" title="'+escHtml(exact)+'">'+(e.time?timeAgo(e.time):'—')+'</span></div>'+
+      (e.detail?'<div class="event-detail">'+escHtml(e.detail)+'</div>':'')+
+    '</div></div>';
+}
+function eventsCardHtml(d){
+  const items=(d&&d.events)||[];
+  const cnt=d&&typeof d.count==='number'?d.count:items.length;
+  let body;
+  if(!items.length){
+    body='<div class="events-empty">هنوز ریست یا ریستارتی ثبت نشده است. ریستارت‌های دستی از پنل و ریستارت‌های خودکار ماینرها اینجا ثبت می‌شوند.</div>';
+  }else{
+    body=items.slice(0,30).map(eventHtml).join('');
+  }
+  return '<div class="card esp-card">'+
+    '<div class="events-head">'+
+      '<div class="events-title">🔁 لاگ ریست و ریستارت ماینرها'+(cnt?' <span class="badge warn" style="padding:3px 9px"><span class="dot"></span>'+cnt+'</span>':'')+'</div>'+
+      '<button class="btn btn-ghost btn-sm" '+(items.length?'':'disabled style="opacity:.45;cursor:default"')+' onclick="clearEvents()">🗑 پاک کردن</button>'+
+    '</div>'+body+'</div>';
+}
+let lastEvents=[];
+async function loadEvents(strict){
+  const wrap=document.getElementById('eventsWrap'); if(!wrap) return false;
+  try{
+    const d=await api('/api/miner_events');
+    if(!d||typeof d!=='object') throw new Error('پاسخ نامعتبر');
+    lastEvents=d.events||[]; wrap.innerHTML=eventsCardHtml(d);
+    return true;
+  }catch(e){ if(strict) throw e; return false; }
+}
+async function clearEvents(){
+  if(!lastEvents.length) return;
+  if(!confirm('همه ردیف‌های لاگ ریست پاک شوند؟')) return;
+  try{
+    await api('/api/miner_events/clear',{method:'POST'});
+    toast('✓ لاگ ریست پاک شد');
+    loadEvents();
+  }catch(e){toast('خطا: '+e.message)}
+}
+async function loadMiners(strict){
+  try{
+    const miners=await api('/api/miners');
+    if(!Array.isArray(miners)) throw new Error('پاسخ نامعتبر');
+    const times=miners.map(x=>x.last_update).filter(Boolean);
+    const last=times.length?Math.max(...times):null;
+    lastMinerUpdate=last;
+    renderLastUpdate();
+    const dot=document.querySelector('.pill .dot');
+    if(dot) dot.style.background=last?'var(--ok)':'var(--bad)';
+    const on=miners.filter(x=>x.online).length;
+    document.getElementById('cntAll').textContent=miners.length;
+    document.getElementById('cntOn').textContent=on;
+    document.getElementById('cntOff').textContent=miners.length-on;
+    const grid=document.getElementById('grid');
+    if(!miners.length){grid.innerHTML='<div class="empty"><span class="ico">⛏</span>ماینری یافت نشد.</div>';showDiag();return true}
+    grid.innerHTML=miners.map(m=>cardHtml(m)).join('');
+    showDiag();
+    return true;
+  }catch(e){ if(strict) throw e; toast('خطا: '+e.message); return false }
+}
+function cardHtml(m){
+  const s=m.summary||{};
+  const online=s.online;
+  const statusTxt=m.status?.mineroff==='true'?'خاموش':(m.status?.mineroff_reason||'در حال ماین');
+  const badgeCls=online?( (s.temp!=null && s.temp>=80)?'bad':(s.temp!=null && s.temp>=70?'warn':'ok') ):'bad';
+  const badgeTxt=online?'آنلاین':'آفلاین';
+  const uptime=s.elapsed?Math.floor(s.elapsed/3600)+'س '+Math.floor((s.elapsed%3600)/60)+'د':'-';
+  const name=m.worker_name||m.ip;
+  return `<div class="card">
+    <div class="card-head">
+      <div style="min-width:0;flex:1">
+        <div class="worker-name">${name}</div>
+        <div class="worker-ip">${m.ip}</div>
+      </div>
+      <span class="badge ${badgeCls}"><span class="dot"></span>${badgeTxt}</span>
+    </div>
+    ${tempBar(s.temp)}
+    ${chipTempsHtml(s.chip_temps)}
+    <div class="stats">
+      <div class="stat"><div class="v">${fmtHash(s.hashrate)}</div><div class="l">هش‌ریت</div></div>
+      <div class="stat"><div class="v">${s.power!=null?s.power+' W':'-'}</div><div class="l">توان</div></div>
+    </div>
+    <div class="meta-row"><span class="k">مدت کار</span><span class="v">${uptime}</span></div>
+    <div class="meta-row"><span class="k">وضعیت</span><span class="v">${statusTxt}</span></div>
+    ${!online?('<div class="card-err">'+(REASON_FA[m.error_reason]||m.error||'بدون ارتباط')+'</div>'):''}
+    ${(m.errors&&m.errors.length)?('<div class="card-err">'+m.errors.map(e=>('کد: '+(e.code||'-')+' | علت: '+(e.cause||'-')+' | زمان: '+(e.time||'-'))).join('<br>')+'</div>'):('<div class="card-ok">✓ بدون خطا</div>')}
+    <div class="actions">
+      <button class="btn btn-primary btn-sm" style="flex:1" onclick="openManage('${m.ip}','${name}')">⚙ مدیریت</button>
+    </div>
+  </div>`;
+}
+async function restart(ip){if(!confirm('ریستارت cgminer روی '+ip+'؟'))return;try{const r=await api('/api/miner/'+ip+'/restart',{method:'POST'});toast(writeMsg(r,'ریستارت'));setTimeout(loadMiners,5000)}catch(e){toast('خطا: '+e.message)}}
+async function reboot(ip){if(!confirm('ریبوت کامل '+ip+'؟'))return;try{const r=await api('/api/miner/'+ip+'/reboot',{method:'POST'});toast(writeMsg(r,'ریبوت'))}catch(e){toast('خطا: '+e.message)}}
+async function powerOff(ip){if(!confirm('خاموش کردن هش‌بورد '+ip+'؟'))return;try{const r=await api('/api/miner/'+ip+'/power_off',{method:'POST'});toast(writeMsg(r,'خاموش کردن'))}catch(e){toast('خطا: '+e.message)}}
+let poolIp=null;
+async function openPools(ip){
+  poolIp=ip;
+  const m=(await api('/api/miners')).find(x=>x.ip===ip);
+  const pools=m.pools||[];
+  const box=document.getElementById('poolFields');
+  let html='';
+  for(let i=0;i<3;i++){
+    const p=pools[i]||{};
+    html+=`<div class="field"><label>آدرس استخر ${i+1}</label><input id="pu${i}" value="${p.url||''}" placeholder="stratum+tcp://pool:port" dir="ltr"></div><div class="field"><label>نام کارگر ${i+1}</label><input id="pw${i}" value="${p.user||''}" dir="ltr"></div><div class="field"><label>رمز ${i+1}</label><input id="pp${i}" value="" placeholder="(خالی = بدون تغییر)" dir="ltr"></div>`;
+  }
+  box.innerHTML=html;
+  document.getElementById('poolModal').classList.add('open');
+}
+function closeModal(){document.getElementById('poolModal').classList.remove('open');poolIp=null}
+async function savePools(){
+  const pools=[];
+  for(let i=0;i<3;i++){
+    const url=document.getElementById('pu'+i).value.trim();
+    if(!url)continue;
+    pools.push({url,user:document.getElementById('pw'+i).value.trim(),pass:document.getElementById('pp'+i).value});
+  }
+  try{
+    const r=await api('/api/miner/'+poolIp+'/pools',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pools})});
+    toast(writeMsg(r,'استخرها'));
+    if(writeFailed(r)) return;   // ماینر قبول نکرد: پنجره باز می‌ماند تا مقدارها را درست کنی
+    closeModal();setTimeout(loadMiners,3000);
+  }catch(e){toast('خطا: '+e.message)}
+}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+async function refreshAll(){
+  const btn=document.getElementById('refreshBtn');
+  if(btn){btn.disabled=true;btn.textContent='در حال بروزرسانی...'}
+  try{
+    const req=await api('/api/refresh',{method:'POST'});
+    const seq=req&&req.seq;
+    if(!seq) throw new Error('درخواست نامعتبر');
+    let done=false;
+    for(let i=0;i<40;i++){
+      await sleep(500);
+      const st=await api('/api/refresh/status?seq='+encodeURIComponent(seq));
+      if(st&&st.done){done=true;break}
+    }
+    if(!done) throw new Error('ESP جواب نداد');
+    const res=await Promise.all([loadEsp(true),loadEvents(true),loadMiners(true)]);
+    if(res.some(ok=>!ok)) throw new Error('داده‌ای دریافت نشد');
+    toast('✓ بروز شد');
+  }catch(e){toast('خطا در بروزرسانی: '+e.message)}
+  finally{if(btn){btn.disabled=false;btn.textContent='↻ تازه‌سازی'}}
+}
+function openManage(ip,name){
+  manageIp=ip; currentIp=ip;
+  document.getElementById('manageTitle').textContent='مدیریت ماینر';
+  document.getElementById('manageSub').textContent=ip+(name&&name!==ip?(' • '+name):'');
+  document.getElementById('manageModal').classList.add('open');
+}
+function closeManage(){document.getElementById('manageModal').classList.remove('open')}
+function mRestart(){const ip=manageIp;closeManage();restart(ip)}
+function mPools(){const ip=manageIp;closeManage();openPools(ip)}
+function mReboot(){const ip=manageIp;closeManage();reboot(ip)}
+function mPowerOff(){const ip=manageIp;closeManage();powerOff(ip)}
+function syncHeader(){
+  const h=document.querySelector('header'),sp=document.getElementById('headerSpacer');
+  if(h&&sp) sp.style.height=h.offsetHeight+'px';
+}
+syncHeader();
+window.addEventListener('resize',syncHeader);
+window.addEventListener('orientationchange',()=>setTimeout(syncHeader,150));
+if(window.visualViewport) window.visualViewport.addEventListener('resize',syncHeader);
+loadEsp();
+setInterval(loadEsp,15000);
+loadEvents();
+setInterval(loadEvents,15000);
+loadMiners();
+setInterval(loadMiners,15000);
+setInterval(renderLastUpdate,1000);
+setTimeout(syncHeader,300);
 </script>
 </body>
 </html>

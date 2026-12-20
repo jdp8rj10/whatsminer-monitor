@@ -1,4 +1,14 @@
 .env
 *.env
 data.json
+esp.json
+miner_events.json
+esp_token
+secret_key
+panel_auth.json
 __pycache__/
+*.pyc
+*.pyo
+*.log
+.DS_Store
+Thumbs.db

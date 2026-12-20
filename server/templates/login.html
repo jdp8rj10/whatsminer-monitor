@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>ورود — Miner Panel</title>
+<style>
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:400;font-display:swap;src:url('/static/fonts/Vazirmatn-Regular.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:500;font-display:swap;src:url('/static/fonts/Vazirmatn-Medium.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:600;font-display:swap;src:url('/static/fonts/Vazirmatn-SemiBold.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:700;font-display:swap;src:url('/static/fonts/Vazirmatn-Bold.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:800;font-display:swap;src:url('/static/fonts/Vazirmatn-ExtraBold.woff2') format('woff2')}
+@font-face{font-family:'Vazirmatn';font-style:normal;font-weight:900;font-display:swap;src:url('/static/fonts/Vazirmatn-Black.woff2') format('woff2')}
+:root{
+  --bg:#050811;--bg2:#0a0f1e;--card:rgba(14,20,38,.9);--card2:rgba(20,28,50,.9);
+  --border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.14);
+  --text:#f0f4ff;--muted:#8a93b5;--muted2:#5a6380;
+  --accent:#00d4ff;--accent2:#7c3aed;--ok:#10b981;--bad:#ef4444;--warn:#f59e0b;
+  --radius:24px;--radius-sm:14px;--shadow:0 24px 70px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{height:100%}
+body{font-family:'Vazirmatn',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;-webkit-font-smoothing:antialiased;overflow-x:hidden;position:relative}
+body::before{content:'';position:fixed;inset:0;background:
+  radial-gradient(ellipse 700px 560px at 12% -10%,rgba(0,212,255,.16) 0%,transparent 60%),
+  radial-gradient(ellipse 680px 520px at 92% 108%,rgba(124,58,237,.22) 0%,transparent 60%),
+  radial-gradient(ellipse 520px 420px at 85% 8%,rgba(16,185,129,.08) 0%,transparent 55%);
+  pointer-events:none;z-index:0;animation:bgPulse 10s ease-in-out infinite alternate}
+@keyframes bgPulse{from{opacity:.75}to{opacity:1}}
+.bg-grid{position:fixed;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:52px 52px;pointer-events:none;z-index:0;mask-image:radial-gradient(ellipse 70% 70% at 50% 50%,black 15%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse 70% 70% at 50% 50%,black 15%,transparent 75%)}
+.orb{position:fixed;width:320px;height:320px;border-radius:50%;filter:blur(90px);opacity:.32;pointer-events:none;z-index:0;animation:float 12s ease-in-out infinite alternate}
+.orb-1{background:#00d4ff;top:-110px;right:-90px}
+.orb-2{background:#7c3aed;bottom:-120px;left:-100px;animation-delay:-6s}
+@keyframes float{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-24px,22px,0) scale(1.12)}}
+
+.login-card{position:relative;z-index:1;width:100%;max-width:420px;background:linear-gradient(180deg,rgba(22,31,56,.96),rgba(12,18,35,.98));border:1px solid rgba(120,160,255,.2);border-radius:var(--radius);padding:36px 28px 26px;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.07);animation:rise .5s cubic-bezier(.4,0,.2,1);overflow:hidden}
+.login-card::before{content:'';position:absolute;top:0;right:10%;left:10%;height:1px;background:linear-gradient(90deg,transparent,var(--accent),var(--accent2),transparent)}
+.login-card::after{content:'';position:absolute;inset:0;background:radial-gradient(420px 220px at 100% 0%,rgba(0,212,255,.09),transparent 60%);pointer-events:none}
+@keyframes rise{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+.brand{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:26px;position:relative;z-index:1}
+.logo-icon{width:62px;height:62px;border-radius:19px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:30px;box-shadow:0 0 44px rgba(0,212,255,.32),inset 0 1px 0 rgba(255,255,255,.3);margin-bottom:14px}
+.brand h1{font-size:23px;font-weight:900;letter-spacing:-.3px;background:linear-gradient(135deg,#fff,var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand p{font-size:12.5px;color:var(--muted);margin-top:5px}
+
+form{position:relative;z-index:1}
+.field{margin-bottom:15px}
+.field label{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:7px}
+.input-wrap{position:relative;display:flex;align-items:center}
+.input-wrap .ico{position:absolute;right:14px;font-size:15px;opacity:.75;pointer-events:none;line-height:1}
+.input-wrap input{width:100%;padding:13px 42px 13px 42px;border-radius:var(--radius-sm);border:1px solid var(--border2);background:rgba(5,8,17,.65);color:var(--text);font-family:inherit;font-size:14.5px;outline:none;transition:border-color .2s,box-shadow .2s,background .2s;direction:ltr;text-align:left}
+.input-wrap input::placeholder{color:var(--muted2)}
+.input-wrap input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(0,212,255,.13);background:rgba(5,8,17,.85)}
+.toggle{position:absolute;left:8px;background:transparent;border:none;color:var(--muted);font-family:inherit;font-size:11px;font-weight:600;padding:6px 9px;border-radius:9px;cursor:pointer;transition:color .2s,background .2s}
+.toggle:hover{color:var(--text);background:rgba(255,255,255,.06)}
+.caps{font-size:11px;color:var(--warn);margin-top:6px;display:none}
+.caps.show{display:block}
+
+.error{display:flex;align-items:center;gap:8px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.32);color:#fecaca;font-size:12.5px;font-weight:500;padding:10px 13px;border-radius:12px;margin-bottom:14px;line-height:1.7;animation:shake .35s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(4px)}75%{transform:translateX(-4px)}}
+
+.submit{width:100%;border:none;border-radius:var(--radius-sm);padding:13px 16px;font-family:inherit;font-size:14px;font-weight:800;color:#050811;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 6px 22px rgba(0,212,255,.28);cursor:pointer;transition:transform .15s,filter .2s,box-shadow .2s;margin-top:4px}
+.submit:hover{filter:brightness(1.1);transform:translateY(-1px);box-shadow:0 9px 28px rgba(0,212,255,.38)}
+.submit:active{transform:translateY(0)}
+.submit:disabled{opacity:.65;cursor:wait;transform:none}
+
+.hint{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:7px;margin-top:18px;padding-top:16px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.8}
+@media(max-width:420px){
+  .login-card{padding:28px 18px 20px;border-radius:20px}
+  .logo-icon{width:54px;height:54px;font-size:26px;border-radius:16px}
+  .brand h1{font-size:20px}
+}
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<main class="login-card">
+  <div class="brand">
+    <div class="logo-icon">⛏</div>
+    <h1>Miner Panel</h1>
+    <p>ورود به داشبورد مدیریت ماینرها</p>
+  </div>
+  <form method="post" action="/m1191/login" autocomplete="on" novalidate>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field">
+      <label for="username">نام کاربری</label>
+      <div class="input-wrap">
+        <span class="ico">👤</span>
+        <input id="username" name="username" type="text" value="{{ username }}" placeholder="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64" required autofocus>
+      </div>
+    </div>
+    <div class="field">
+      <label for="password">رمز عبور</label>
+      <div class="input-wrap">
+        <span class="ico">🔒</span>
+        <input id="password" name="password" type="password" placeholder="••••••••" autocomplete="current-password" maxlength="128" required>
+        <button type="button" class="toggle" id="togglePass" aria-label="نمایش رمز">نمایش</button>
+      </div>
+      <div class="caps" id="capsWarn">⚠ کلید Caps Lock روشن است.</div>
+    </div>
+    {% if error %}<div class="error" role="alert"><span>⚠️</span><span>{{ error }}</span></div>{% endif %}
+    <button type="submit" class="submit" id="loginBtn">ورود به داشبورد</button>
+  </form>
+  <div class="hint">🔐 ورود برای ۳۰ روز روی این مرورگر ذخیره می‌شود.</div>
+</main>
+<script>
+(function(){
+  var pass=document.getElementById('password');
+  var toggle=document.getElementById('togglePass');
+  var caps=document.getElementById('capsWarn');
+  var form=document.querySelector('form');
+  toggle.addEventListener('click',function(){
+    var show=pass.type==='password';
+    pass.type=show?'text':'password';
+    toggle.textContent=show?'پنهان':'نمایش';
+    pass.focus();
+  });
+  function checkCaps(e){
+    if(e.getModifierState) caps.classList.toggle('show', e.getModifierState('CapsLock'));
+  }
+  pass.addEventListener('keyup',checkCaps);
+  pass.addEventListener('keydown',checkCaps);
+  form.addEventListener('submit',function(){
+    var b=document.getElementById('loginBtn');
+    b.disabled=true;b.textContent='در حال ورود...';
+  });
+})();
+</script>
+</body>
+</html>
