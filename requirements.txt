@@ -1,3 +1,4 @@
 Flask>=2.0
 requests>=2.25
 Werkzeug>=2.0
+svix>=1.0

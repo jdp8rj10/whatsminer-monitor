@@ -40,6 +40,8 @@ header{position:fixed;top:0;left:0;right:0;z-index:90;background:rgba(5,8,17,.95
 .pill{font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--border);padding:7px 13px;border-radius:99px;display:flex;align-items:center;gap:7px;white-space:nowrap}
 .pill .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pulse 2s infinite}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
+@keyframes blinkRed{0%,100%{color:var(--bad);opacity:1}50%{color:#ff6b6b;opacity:.35}}
+.stale .v,.stale .val,.stale .stat .v,.stale .chip-val,.stale .meta-row .v,.esp-card.stale .stat .v{animation:blinkRed 1s infinite;color:var(--bad)}
 /* شمارش دستگاه‌ها: کل خاکستری، روشن سبز، خاموش قرمز */
 .counts{gap:12px}
 .cnt{display:inline-flex;align-items:center;gap:5px;font-weight:600}
@@ -137,6 +139,19 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
 .modal-actions{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
 .modal-actions .btn{flex:1;min-width:120px;justify-content:center}
 
+/* Site menu drawer */
+#siteMenuModal{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:none;align-items:stretch;justify-content:flex-start;z-index:100;padding:0;animation:fadeIn .2s}
+#siteMenuModal.open{display:flex}
+#siteMenuModal .modal-box{max-width:340px;width:88%;height:100%;max-height:100vh;border-radius:0 0 0 0;margin:0;padding:18px 16px;overflow-y:auto;animation:slideInRight .28s cubic-bezier(.4,0,.2,1);border-left:1px solid var(--border);border-top:none;border-bottom:none;border-right:none}
+@keyframes slideInRight{from{transform:translateX(100%);opacity:.6}to{transform:translateX(0);opacity:1}}
+#siteMenuModal .menu-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+#siteMenuModal .menu-head h3{margin:0;font-size:17px;font-weight:800}
+#siteMenuModal .menu-head h3::before{content:none}
+#siteMenuModal .menu-close{background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--text);width:34px;height:34px;border-radius:10px;cursor:pointer;font-size:16px;display:grid;place-items:center}
+#siteMenuModal .menu-section{font-size:11px;color:var(--muted);font-weight:700;margin:12px 4px 6px;letter-spacing:.3px}
+#siteMenuModal .modal-actions{flex-direction:column;gap:6px;margin-top:0}
+#siteMenuModal .modal-actions .btn{width:100%;justify-content:flex-start;text-align:right;padding:11px 14px;border-radius:12px;font-size:13px}
+
 /* Toast */
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120%);background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--border);padding:14px 22px;border-radius:14px;z-index:200;transition:transform .35s cubic-bezier(.4,0,.2,1);box-shadow:var(--shadow);font-size:13px;max-width:90%;display:flex;align-items:center;gap:8px}
 .toast.show{transform:translateX(-50%) translateY(0)}
@@ -178,6 +193,10 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
   .logo-text h1{font-size:16px}
   .logo-text p{font-size:10px}
   .header-actions{width:100%;justify-content:space-between;gap:6px}
+  .pill-meta{display:none}
+  .btn-menu{order:1}
+  .counts{order:2}
+  #refreshBtn{order:3}
   .pill{font-size:11px;padding:6px 10px}
   .btn-sm{padding:6px 10px;font-size:11px}
   main{padding:12px 10px}
@@ -214,17 +233,14 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
       <div class="logo-text"><h1>Miner Panel</h1><p>داشبورد مدیریت ماینرها</p></div>
     </div>
     <div class="header-actions">
-      <span class="pill"><span class="dot"></span><span id="meta">در حال بارگذاری...</span></span>
+      <span class="pill pill-meta"><span class="dot"></span><span id="meta">در حال بارگذاری...</span></span>
       <span class="pill counts">
         <span class="cnt cnt-all">کل <b id="cntAll">–</b></span>
         <span class="cnt cnt-on">روشن <b id="cntOn">–</b></span>
         <span class="cnt cnt-off">خاموش <b id="cntOff">–</b></span>
       </span>
+      <button class="btn btn-ghost btn-sm btn-menu" onclick="openSiteMenu()" title="منو">☰ منو</button>
       <button id="refreshBtn" class="btn btn-ghost btn-sm" onclick="refreshAll()">↻ تازه‌سازی</button>
-      <form method="post" action="/m1191/logout" style="display:inline">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="btn btn-ghost btn-sm" type="submit">خروج</button>
-      </form>
     </div>
   </div>
 </header>
@@ -256,6 +272,47 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
       <button class="btn btn-ghost" style="width:100%" onclick="mPowerOff()">⏼ خاموش کردن هش‌بورد</button>
       <button class="btn btn-ghost" style="width:100%" onclick="closeManage()">انصراف</button>
     </div>
+  </div>
+</div>
+<div class="modal" id="siteMenuModal">
+  <div class="modal-box">
+    <div class="menu-head">
+      <h3>منوی مدیریت</h3>
+      <button class="menu-close" onclick="closeSiteMenu()" aria-label="بستن">✕</button>
+    </div>
+    <div class="modal-actions">
+      <div class="menu-section">سرویس</div>
+      <button class="btn btn-ghost" onclick="siteStatus()">📊 وضعیت سرویس</button>
+      <button class="btn btn-ghost" onclick="siteRestart()">🔁 ری‌استارت سرویس</button>
+      <button class="btn btn-ghost" onclick="siteLogs()">📜 لاگ‌ها (۶۰ خط آخر)</button>
+      <div class="menu-section">پنل</div>
+      <button class="btn btn-ghost" onclick="siteUsername()">👤 تغییر یوزر پنل</button>
+      <button class="btn btn-ghost" onclick="sitePanelPass()">🔑 تغییر رمز پنل</button>
+      <button class="btn btn-ghost" onclick="siteMinerPass()">⛏ تغییر رمز ادمین ماینرها</button>
+      <button class="btn btn-ghost" onclick="sitePort()">🔌 تغییر پورت پنل</button>
+      <button class="btn btn-ghost" onclick="siteTelegram()">✈️ تنظیم تلگرام</button>
+      <div class="menu-section">ESP8266</div>
+      <button class="btn btn-ghost" onclick="siteInfo()">ℹ️ اطلاعات ورود و توکن ESP</button>
+      <button class="btn btn-ghost" onclick="siteEspToken()">🔐 نمایش توکن ESP</button>
+      <button class="btn btn-ghost" onclick="siteWifiSsid()">📶 نام WiFi برای ESP</button>
+      <button class="btn btn-ghost" onclick="siteWifiPass()">🔒 رمز WiFi برای ESP</button>
+      <div class="menu-section">SSL</div>
+      <button class="btn btn-ghost" onclick="siteSslIssue()">🛡 صدور گواهی SSL (IP/دامنه)</button>
+      <button class="btn btn-ghost" onclick="siteSslDisable()">🛡 غیرفعال کردن SSL</button>
+      <div class="menu-section">سیستم</div>
+      <button class="btn btn-danger" onclick="siteUninstall()">🗑 لغو نصب</button>
+      <form method="post" action="/m1191/logout" style="width:100%">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn btn-ghost" type="submit" style="width:100%;justify-content:flex-start;text-align:right;padding:11px 14px;border-radius:12px;font-size:13px">🚪 خروج از اکانت</button>
+      </form>
+    </div>
+  </div>
+</div>
+<div class="modal" id="textModal">
+  <div class="modal-box">
+    <h3 id="textTitle">خروجی</h3>
+    <pre id="textBody" style="white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto;font-size:12px;direction:ltr;text-align:left"></pre>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeTextModal()">بستن</button></div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -367,6 +424,7 @@ function espCardHtml(d){
   const info=d.info||{};
   const online=!!d.online;
   const seen=d.last_seen;
+  const stale=!!seen && (Date.now()/1000 - seen > 60);
   const sig=espSignal(info.rssi);
   let up=info.uptime;
   if(up!=null&&online&&seen) up=Math.max(0,up+(Date.now()/1000-seen));
@@ -395,7 +453,7 @@ function espCardHtml(d){
       '<div class="stat"><div class="v">'+(up!=null?fmtDur(up):'—')+'</div><div class="l">آپ‌تایم</div></div>'+
     '</div>'+extraRows;
   }
-  return '<div class="card esp-card">'+
+  return '<div class="card esp-card'+(stale?' stale':'')+'">'+
     '<div class="card-head">'+
       '<div class="esp-title-row"><div class="esp-icon">📡</div><div><div class="worker-name">ESP8266</div><div class="worker-ip">فرستنده داده ماینرها</div></div></div>'+
       badge+
@@ -485,7 +543,8 @@ function cardHtml(m){
   const badgeTxt=online?'آنلاین':'آفلاین';
   const uptime=s.elapsed?Math.floor(s.elapsed/3600)+'س '+Math.floor((s.elapsed%3600)/60)+'د':'-';
   const name=m.worker_name||m.ip;
-  return `<div class="card">
+  const stale=!!m.last_update && (Date.now()/1000 - m.last_update > 60);
+  return `<div class="card${stale?' stale':''}">
     <div class="card-head">
       <div style="min-width:0;flex:1">
         <div class="worker-name">${name}</div>
@@ -580,6 +639,26 @@ syncHeader();
 window.addEventListener('resize',syncHeader);
 window.addEventListener('orientationchange',()=>setTimeout(syncHeader,150));
 if(window.visualViewport) window.visualViewport.addEventListener('resize',syncHeader);
+function openSiteMenu(){const m=document.getElementById('siteMenuModal');m.classList.add('open');document.body.style.overflow='hidden';m.onclick=function(e){if(e.target===m)closeSiteMenu()}}
+function closeSiteMenu(){const m=document.getElementById('siteMenuModal');m.classList.remove('open');m.onclick=null;document.body.style.overflow=''}
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSiteMenu()})
+function openTextModal(title,body){document.getElementById('textTitle').textContent=title;document.getElementById('textBody').textContent=body;document.getElementById('textModal').classList.add('open')}
+function closeTextModal(){document.getElementById('textModal').classList.remove('open')}
+async function siteStatus(){closeSiteMenu();try{const d=await api('/api/manage/status');openTextModal('وضعیت سرویس',d.output||'')}catch(e){toast('خطا: '+e.message)}}
+async function siteLogs(){closeSiteMenu();try{const d=await api('/api/manage/logs');openTextModal('لاگ‌ها',d.output||'')}catch(e){toast('خطا: '+e.message)}}
+async function siteRestart(){closeSiteMenu();if(!confirm('سرویس ری‌استارت شود؟'))return;try{await api('/api/manage/restart',{method:'POST'});toast('✓ سرویس ری‌استارت شد')}catch(e){toast('خطا: '+e.message)}}
+async function siteUsername(){closeSiteMenu();const v=prompt('یوزر پنل جدید:');if(v===null)return;try{await api('/api/manage/username',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:v})});toast('✓ یوزر تغییر کرد')}catch(e){toast('خطا: '+e.message)}}
+async function sitePanelPass(){closeSiteMenu();const v=prompt('رمز پنل جدید (خالی = خودکار):');try{const body=v?{password:v}:{auto:true};const d=await api('/api/manage/panel_password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});toast('✓ رمز پنل: '+(d.password||''))}catch(e){toast('خطا: '+e.message)}}
+async function siteMinerPass(){closeSiteMenu();const v=prompt('رمز ادمین ماینرها:');if(v===null)return;try{await api('/api/manage/miner_password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:v})});toast('✓ رمز ماینرها تغییر کرد')}catch(e){toast('خطا: '+e.message)}}
+async function sitePort(){closeSiteMenu();const v=prompt('پورت پنل:');if(v===null)return;try{await api('/api/manage/port',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({port:v})});toast('✓ پورت تغییر کرد')}catch(e){toast('خطا: '+e.message)}}
+async function siteTelegram(){closeSiteMenu();const t=prompt('توکن ربات تلگرام (خالی = بدون تغییر):');const c=prompt('چت‌آیدی تلگرام (خالی = بدون تغییر):');try{await api('/api/manage/telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,chat:c})});toast('✓ تلگرام ذخیره شد')}catch(e){toast('خطا: '+e.message)}}
+async function siteInfo(){closeSiteMenu();try{const d=await api('/api/manage/info');openTextModal('اطلاعات', 'آدرس: '+d.panel_url+'\nیوزر: '+d.panel_user+'\nرمز ماینر: '+d.miner_password+'\nپورت: '+d.port+'\nESP token: '+d.esp_token+'\nESP WiFi SSID: '+d.esp_wifi_ssid+'\nESP WiFi pass: '+d.esp_wifi_pass+'\nSSL: '+(d.ssl_enabled?'فعال ('+d.ssl_ident+')':'غیرفعال'))}catch(e){toast('خطا: '+e.message)}}
+async function siteEspToken(){closeSiteMenu();try{const d=await api('/api/manage/esp_token');prompt('توکن ESP (کپی کن):',d.token)}catch(e){toast('خطا: '+e.message)}}
+async function siteWifiSsid(){closeSiteMenu();const v=prompt('نام WiFi برای ESP8266:');if(v===null)return;try{await api('/api/manage/esp_wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:v})});toast('✓ ذخیره شد (ESP را دوباره فلش کن)')}catch(e){toast('خطا: '+e.message)}}
+async function siteWifiPass(){closeSiteMenu();const v=prompt('رمز WiFi برای ESP8266:');if(v===null)return;try{await api('/api/manage/esp_wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:v})});toast('✓ ذخیره شد (ESP را دوباره فلش کن)')}catch(e){toast('خطا: '+e.message)}}
+async function siteSslIssue(){closeSiteMenu();const type=prompt('نوع گواهی: 1 = IP، 2 = دامنه');if(type===null)return;const isIp=type.trim()==='1';let ident;if(isIp){ident=prompt('IP عمومی سرور (خالی = تشخیص خودکار):');if(ident===null)return}else{ident=prompt('نام دامنه:');if(ident===null)return}const email=prompt("ایمیل Let's Encrypt (اختیاری):");if(email===null)return;try{const d=await api('/api/manage/ssl_issue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:isIp?'ip':'domain',ident:(ident||'').trim(),email:(email||'').trim()})});toast('✓ گواهی SSL صادر شد: '+(d.ident||''))}catch(e){toast('خطا: '+e.message)}}
+async function siteSslDisable(){closeSiteMenu();if(!confirm('SSL غیرفعال شود؟'))return;try{await api('/api/manage/ssl_disable',{method:'POST'});toast('✓ SSL غیرفعال شد')}catch(e){toast('خطا: '+e.message)}}
+async function siteUninstall(){closeSiteMenu();if(!confirm('نصب کامل حذف شود؟'))return;if(prompt('برای تایید، DELETE را تایپ کن:')!=='DELETE')return;try{await api('/api/manage/uninstall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'DELETE'})});toast('✓ حذف آغاز شد');setTimeout(()=>location.reload(),3000)}catch(e){toast('خطا: '+e.message)}}
 loadEsp();
 setInterval(loadEsp,15000);
 loadEvents();

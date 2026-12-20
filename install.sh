@@ -119,6 +119,92 @@ read_tty "Telegram bot token [empty = skip]: " TG_TOKEN
 read_tty "Telegram chat id [empty = skip]: " TG_CHAT
 
 echo
+echo "--- SSL certificate (optional) ---"
+echo "1) IP address (Let's Encrypt, public IP only)"
+echo "2) Domain name"
+echo "3) Skip"
+read_tty "Choose [3]: " SSL_CHOICE
+SSL_CHOICE=${SSL_CHOICE:-3}
+
+SSL_ENABLED="0"
+SSL_CERT_PATH=""
+SSL_KEY_PATH=""
+SSL_IDENT=""
+SSL_EMAIL=""
+PANEL_COOKIE_SECURE="0"
+
+case "$SSL_CHOICE" in
+  1|2)
+    read_tty "Email for Let's Encrypt (optional): " SSL_EMAIL
+    if [ "$SSL_CHOICE" = "1" ]; then
+      PUB_IP=""
+      if command -v curl >/dev/null 2>&1; then
+        PUB_IP="$(curl -fsSL --max-time 10 https://api.ipify.org 2>/dev/null || curl -fsSL --max-time 10 https://ifconfig.me 2>/dev/null || true)"
+      fi
+      if [ -z "$PUB_IP" ]; then
+        read_tty "Public IP address: " PUB_IP
+      else
+        echo "Detected public IP: $PUB_IP"
+        read_tty "Use this IP? [Y/n]: " _ans
+        case "$_ans" in n|N|no|NO) read_tty "Public IP address: " PUB_IP ;; esac
+      fi
+      SSL_IDENT="$PUB_IP"
+    else
+      read_tty "Domain name: " SSL_IDENT
+    fi
+    if [ -n "$SSL_IDENT" ]; then
+      echo "Installing acme.sh..."
+      if [ ! -x /root/.acme.sh/acme.sh ]; then
+        if [ -n "$SSL_EMAIL" ]; then
+          curl -fsSL https://get.acme.sh | sh -s email="$SSL_EMAIL" >/dev/null 2>&1 || true
+        else
+          curl -fsSL https://get.acme.sh | sh >/dev/null 2>&1 || true
+        fi
+      fi
+      if [ -x /root/.acme.sh/acme.sh ]; then
+        mkdir -p /etc/miner-monitor/ssl
+        echo "Issuing certificate for $SSL_IDENT ..."
+        if [ "$SSL_CHOICE" = "1" ]; then
+                      ISSUE_CMD=(/root/.acme.sh/acme.sh --issue --server letsencrypt -d "$SSL_IDENT" --standalone --certificate-profile shortlived --days 5 -k 2048)
+        else
+                      ISSUE_CMD=(/root/.acme.sh/acme.sh --issue -d "$SSL_IDENT" --standalone -k 2048)
+        fi
+        if "${ISSUE_CMD[@]}" >/tmp/acme_issue.log 2>&1; then
+          /root/.acme.sh/acme.sh --install-cert -d "$SSL_IDENT"             --fullchain-file /etc/miner-monitor/ssl/fullchain.pem             --key-file /etc/miner-monitor/ssl/privkey.pem             --reloadcmd "systemctl restart miner-monitor.service" >/tmp/acme_install.log 2>&1 || true
+          if [ -f /etc/miner-monitor/ssl/fullchain.pem ] && [ -f /etc/miner-monitor/ssl/privkey.pem ]; then
+            SSL_ENABLED="1"
+            SSL_CERT_PATH="/etc/miner-monitor/ssl/fullchain.pem"
+            SSL_KEY_PATH="/etc/miner-monitor/ssl/privkey.pem"
+            PANEL_COOKIE_SECURE="1"
+            echo "SSL certificate issued successfully."
+            # Auto-renewal cron
+            if [ "$SSL_CHOICE" = "1" ]; then
+              cat > /etc/cron.d/miner-monitor-ssl <<EOF
+# Auto-renew SSL certificate for miner-monitor (IP, every 5 days)
+0 3 */5 * * root /root/.acme.sh/acme.sh --renew -d $SSL_IDENT --force >/dev/null 2>&1 && systemctl restart miner-monitor.service
+EOF
+            else
+              cat > /etc/cron.d/miner-monitor-ssl <<EOF
+# Auto-renew SSL certificate for miner-monitor (domain, every 30 days)
+0 3 1,31 * * root /root/.acme.sh/acme.sh --renew -d $SSL_IDENT --force >/dev/null 2>&1 && systemctl restart miner-monitor.service
+EOF
+            fi
+            chmod 644 /etc/cron.d/miner-monitor-ssl
+          else
+            echo "Certificate install failed. See /tmp/acme_install.log"
+          fi
+        else
+          echo "Certificate issuance failed. See /tmp/acme_issue.log"
+          tail -n 20 /tmp/acme_issue.log
+        fi
+      else
+        echo "acme.sh installation failed; skipping SSL."
+      fi
+    fi
+    ;;
+esac
+
+echo
 echo "Finishing installation..."
 PASS_HASH="$(hash_pass "$PANEL_PASS")"
 ESP_TOKEN_VAL="$(gen_token)"
@@ -133,10 +219,17 @@ PANEL_USER=${PANEL_USER}
 PANEL_PASSWORD_HASH=${PASS_HASH}
 TELEGRAM_BOT_TOKEN=${TG_TOKEN}
 TELEGRAM_CHAT_ID=${TG_CHAT}
+SVIX_API_KEY=
 MINER_PASSWORD=${MINER_PASS}
 MINER_PORT=${PORT}
 MINER_DATA_DIR=/var/lib/miner-monitor
 ESP_TOKEN=${ESP_TOKEN_VAL}
+ESP_WIFI_SSID=YOUR_WIFI_NAME
+ESP_WIFI_PASS=YOUR_WIFI_PASSWORD
+SSL_CERT=${SSL_CERT_PATH}
+SSL_KEY=${SSL_KEY_PATH}
+SSL_IDENT=${SSL_IDENT}
+PANEL_COOKIE_SECURE=${PANEL_COOKIE_SECURE}
 EOF
 chmod 600 /etc/miner-monitor.env
 
@@ -166,15 +259,25 @@ systemctl restart miner-monitor.service
 # Open the panel port if the local firewall is active.
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
   ufw allow "${PORT}/tcp" >/dev/null 2>&1 || true
+  if [ "${SSL_ENABLED}" = "1" ]; then
+    ufw allow "80/tcp" >/dev/null 2>&1 || true
+  fi
 fi
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
 echo "=== Installed ==="
-echo "Panel     : http://${IP:-SERVER_IP}:${PORT}/m1191/"
+if [ "${SSL_ENABLED}" = "1" ]; then
+  echo "Panel     : https://${IP:-SERVER_IP}:${PORT}/m1191/"
+else
+  echo "Panel     : http://${IP:-SERVER_IP}:${PORT}/m1191/"
+fi
 echo "User      : ${PANEL_USER}"
 echo "Pass      : ${PANEL_PASS}"
 echo "ESP token : ${ESP_TOKEN_VAL}"
+if [ "${SSL_ENABLED}" = "1" ]; then
+  echo "SSL       : enabled for ${SSL_IDENT}"
+fi
 echo "Menu      : sudo miner-monitor"
 echo "Config    : /etc/miner-monitor.env"
 echo

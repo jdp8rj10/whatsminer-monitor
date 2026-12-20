@@ -6,18 +6,34 @@ import json
 import os
 import secrets
 import socket
+import ssl
 import subprocess
 import threading
 import time
 from datetime import datetime, timedelta
 
 import requests
+import webhooks
 from flask import Flask, Response, jsonify, redirect, render_template, request, session
 from werkzeug.security import check_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("MINER_DATA_DIR", "/var/lib/miner-monitor")
+ENV_FILE = os.environ.get("MINER_ENV_FILE", "/etc/miner-monitor.env")
 DATA_FILE = os.path.join(DATA_DIR, "data.json")
+
+def _ssl_cert_present():
+    try:
+        with open(ENV_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                if line.startswith("SSL_CERT="):
+                    val = line.split("=", 1)[1].strip()
+                    return bool(val) and os.path.exists(val)
+    except Exception:
+        pass
+    v = os.environ.get("SSL_CERT", "").strip()
+    return bool(v) and os.path.exists(v)
 os.makedirs(DATA_DIR, exist_ok=True)
 
 app = Flask(__name__, template_folder=os.path.join(BASE_DIR, "templates"),
@@ -60,18 +76,20 @@ def save_events():
         pass
 
 def add_event(ip, kind, detail, ok=True):
+    ev = {
+        "id": int(time.time() * 1000),
+        "time": now(),
+        "ip": str(ip),
+        "kind": str(kind),
+        "detail": str(detail or ""),
+        "ok": bool(ok),
+    }
     with EVENTS_LOCK:
-        EVENTS.append({
-            "id": int(time.time() * 1000),
-            "time": now(),
-            "ip": str(ip),
-            "kind": str(kind),
-            "detail": str(detail or ""),
-            "ok": bool(ok),
-        })
+        EVENTS.append(ev)
         if len(EVENTS) > EVENT_MAX:
             del EVENTS[:-EVENT_MAX]
         save_events()
+    webhooks.send_event_async("miner.event", ev)
 
 def _summary_dict(payload):
     s = payload.get("summary") if isinstance(payload, dict) else None
@@ -166,7 +184,7 @@ app.config.update(
     SESSION_COOKIE_NAME="miner_session",
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=os.environ.get("PANEL_COOKIE_SECURE", "0").strip() == "1",
+    SESSION_COOKIE_SECURE=(os.environ.get("PANEL_COOKIE_SECURE", "").strip() == "1") or _ssl_cert_present(),
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     MAX_CONTENT_LENGTH=64 * 1024,
 )
@@ -244,6 +262,57 @@ def valid_ipv4(ip):
 def known_miner(ip):
     with STATE_LOCK:
         return ip in STATE
+
+def env_get(key):
+    try:
+        with open(ENV_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                if line.startswith(key + "="):
+                    return line.split("=", 1)[1]
+    except Exception:
+        pass
+    return os.environ.get(key, "")
+
+def env_set(key, val):
+    try:
+        lines = []
+        found = False
+        if os.path.exists(ENV_FILE):
+            with open(ENV_FILE, "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith(key + "="):
+                        lines.append(key + "=" + str(val) + "\n")
+                        found = True
+                    else:
+                        lines.append(line if line.endswith("\n") else line + "\n")
+        if not found:
+            lines.append(key + "=" + str(val) + "\n")
+        with open(ENV_FILE, "w", encoding="utf-8") as f:
+            f.writelines(lines)
+        try:
+            os.chmod(ENV_FILE, 0o600)
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
+
+def env_remove(key):
+    try:
+        if not os.path.exists(ENV_FILE):
+            return True
+        lines = []
+        with open(ENV_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith(key + "="):
+                    continue
+                lines.append(line)
+        with open(ENV_FILE, "w", encoding="utf-8") as f:
+            f.writelines(lines)
+        return True
+    except Exception:
+        return False
 
 def esp_token_ok():
     sent = request.headers.get("X-ESP-Token", "")
@@ -364,8 +433,6 @@ def write_cmd(ip, cmd, password, extra=None):
 
 
 def analyze_and_alert(ip, payload):
-    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT:
-        return
     issues = []
     summary = payload.get("summary") or {}
     pools = payload.get("pools") or []
@@ -440,15 +507,17 @@ def analyze_and_alert(ip, payload):
         return
     LAST_ALERT[key] = now()
 
-    msg = f"⚠️ ماینر {ip}\n" + "\n".join(f"- {i}" for i in issues)
-    try:
-        requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-            json={"chat_id": TELEGRAM_CHAT, "text": msg},
-            timeout=10,
-        )
-    except Exception:
-        pass
+    if TELEGRAM_TOKEN and TELEGRAM_CHAT:
+        msg = f"⚠️ ماینر {ip}\n" + "\n".join(f"- {i}" for i in issues)
+        try:
+            requests.post(
+                f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
+                json={"chat_id": TELEGRAM_CHAT, "text": msg},
+                timeout=10,
+            )
+        except Exception:
+            pass
+    webhooks.send_event_async("miner.alert", {"ip": ip, "issues": issues, "time": now()})
 
 
 LOGIN_MAX_FAILS = 5
@@ -579,6 +648,8 @@ def security_headers(resp):
     )
     if not request.path.startswith("/static/"):
         resp.headers["Cache-Control"] = "no-store"
+    if env_get("SSL_CERT"):
+        resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return resp
 
 
@@ -1017,6 +1088,272 @@ def too_large(_e):
     return jsonify({"ok": False, "error": "too large"}), 413
 
 
+
+@app.route("/api/manage/info", methods=["GET"])
+def api_manage_info():
+    token = env_get("ESP_TOKEN")
+    if not token:
+        try:
+            with open(os.path.join(DATA_DIR, "esp_token"), "r", encoding="utf-8") as f:
+                token = f.read().strip()
+        except Exception:
+            token = ""
+    port = env_get("MINER_PORT") or "2727"
+    try:
+        ip = request.host
+    except Exception:
+        ip = "SERVER_IP"
+    ssl_ident = env_get("SSL_IDENT")
+    proto = "https" if env_get("SSL_CERT") else "http"
+    panel_url = "%s://%s/m1191/" % (proto, ip)
+    return jsonify({
+        "panel_user": env_get("PANEL_USER") or "admin",
+        "miner_password": env_get("MINER_PASSWORD") or "admin",
+        "port": port,
+        "esp_token": token,
+        "esp_wifi_ssid": env_get("ESP_WIFI_SSID"),
+        "esp_wifi_pass": env_get("ESP_WIFI_PASS"),
+        "ssl_ident": ssl_ident,
+        "ssl_enabled": bool(env_get("SSL_CERT")),
+        "panel_url": panel_url,
+    })
+
+
+@app.route("/api/manage/status", methods=["GET"])
+def api_manage_status():
+    try:
+        r = subprocess.run(["systemctl", "--no-pager", "--full", "status", "miner-monitor.service"],
+                           capture_output=True, text=True, timeout=10)
+        return jsonify({"ok": True, "output": (r.stdout or "") + (r.stderr or "")})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/manage/logs", methods=["GET"])
+def api_manage_logs():
+    try:
+        r = subprocess.run(["journalctl", "-u", "miner-monitor.service", "-n", "60", "--no-pager"],
+                           capture_output=True, text=True, timeout=15)
+        return jsonify({"ok": True, "output": (r.stdout or "") + (r.stderr or "")})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/manage/restart", methods=["POST"])
+def api_manage_restart():
+    try:
+        subprocess.run(["systemctl", "restart", "miner-monitor.service"], check=False, timeout=20)
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/manage/username", methods=["POST"])
+def api_manage_username():
+    body = request.get_json(silent=True) or {}
+    new = str(body.get("username", "")).strip()
+    if not new:
+        return jsonify({"ok": False, "error": "empty"}), 400
+    env_set("PANEL_USER", new)
+    subprocess.run(["systemctl", "restart", "miner-monitor.service"], check=False, timeout=20)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/manage/panel_password", methods=["POST"])
+def api_manage_panel_password():
+    body = request.get_json(silent=True) or {}
+    new = body.get("password")
+    if body.get("auto") or not new:
+        new = secrets.token_hex(6)
+    from werkzeug.security import generate_password_hash
+    h = generate_password_hash(str(new), method="pbkdf2:sha256")
+    env_set("PANEL_PASSWORD_HASH", h)
+    env_remove("PANEL_PASSWORD")
+    subprocess.run(["systemctl", "restart", "miner-monitor.service"], check=False, timeout=20)
+    return jsonify({"ok": True, "password": new})
+
+
+@app.route("/api/manage/miner_password", methods=["POST"])
+def api_manage_miner_password():
+    body = request.get_json(silent=True) or {}
+    new = str(body.get("password", "")).strip()
+    if not new:
+        return jsonify({"ok": False, "error": "empty"}), 400
+    env_set("MINER_PASSWORD", new)
+    subprocess.run(["systemctl", "restart", "miner-monitor.service"], check=False, timeout=20)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/manage/port", methods=["POST"])
+def api_manage_port():
+    body = request.get_json(silent=True) or {}
+    new = str(body.get("port", "")).strip()
+    if not new.isdigit():
+        return jsonify({"ok": False, "error": "invalid port"}), 400
+    env_set("MINER_PORT", new)
+    subprocess.run(["systemctl", "restart", "miner-monitor.service"], check=False, timeout=20)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/manage/telegram", methods=["POST"])
+def api_manage_telegram():
+    body = request.get_json(silent=True) or {}
+    token = body.get("token")
+    chat = body.get("chat")
+    if token is not None:
+        env_set("TELEGRAM_BOT_TOKEN", str(token).strip())
+    if chat is not None:
+        env_set("TELEGRAM_CHAT_ID", str(chat).strip())
+    subprocess.run(["systemctl", "restart", "miner-monitor.service"], check=False, timeout=20)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/manage/esp_wifi", methods=["POST"])
+def api_manage_esp_wifi():
+    body = request.get_json(silent=True) or {}
+    if "ssid" in body:
+        env_set("ESP_WIFI_SSID", str(body.get("ssid", "")).strip())
+    if "pass" in body:
+        env_set("ESP_WIFI_PASS", str(body.get("pass", "")).strip())
+    return jsonify({"ok": True})
+
+
+@app.route("/api/manage/esp_token", methods=["GET"])
+def api_manage_esp_token():
+    token = env_get("ESP_TOKEN")
+    if not token:
+        try:
+            with open(os.path.join(DATA_DIR, "esp_token"), "r", encoding="utf-8") as f:
+                token = f.read().strip()
+        except Exception:
+            token = ""
+    return jsonify({"ok": True, "token": token})
+
+
+@app.route("/api/manage/uninstall", methods=["POST"])
+def api_manage_uninstall():
+    body = request.get_json(silent=True) or {}
+    if body.get("confirm") != "DELETE":
+        return jsonify({"ok": False, "error": "confirm required"}), 400
+    try:
+        subprocess.Popen(["/usr/local/bin/miner-monitor", "uninstall", "--yes"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    return jsonify({"ok": True})
+
+
+
+@app.route("/api/manage/ssl_issue", methods=["POST"])
+def api_manage_ssl_issue():
+    body = request.get_json(silent=True) or {}
+    typ = str(body.get("type", "")).strip().lower()
+    ident = str(body.get("ident", "")).strip()
+    email = str(body.get("email", "")).strip()
+    if typ not in ("ip", "domain"):
+        return jsonify({"ok": False, "error": "invalid type"}), 400
+    if typ == "ip" and not ident:
+        try:
+            r = subprocess.run(["curl", "-fsSL", "--max-time", "10", "https://api.ipify.org"],
+                               capture_output=True, text=True, timeout=15)
+            ident = (r.stdout or "").strip()
+        except Exception:
+            ident = ""
+        if not ident:
+            try:
+                r = subprocess.run(["curl", "-fsSL", "--max-time", "10", "https://ifconfig.me"],
+                                   capture_output=True, text=True, timeout=15)
+                ident = (r.stdout or "").strip()
+            except Exception:
+                ident = ""
+    if not ident:
+        return jsonify({"ok": False, "error": "empty ident"}), 400
+    if typ == "ip":
+        if not valid_ipv4(ident):
+            return jsonify({"ok": False, "error": "invalid ip"}), 400
+    else:
+        if " " in ident or "/" in ident:
+            return jsonify({"ok": False, "error": "invalid domain"}), 400
+    acme = "/root/.acme.sh/acme.sh"
+    if not os.path.exists(acme):
+        try:
+            if email:
+                subprocess.run(["bash", "-c", "curl -fsSL https://get.acme.sh | sh -s email=%s" % email],
+                               check=False, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                subprocess.run(["bash", "-c", "curl -fsSL https://get.acme.sh | sh"],
+                               check=False, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+    if not os.path.exists(acme):
+        return jsonify({"ok": False, "error": "acme.sh not installed"}), 500
+    os.makedirs("/etc/miner-monitor/ssl", exist_ok=True)
+    if typ == "ip":
+        cmd = [acme, "--issue", "--server", "letsencrypt", "-d", ident, "--standalone",
+               "--certificate-profile", "shortlived", "--days", "5", "-k", "2048"]
+    else:
+        cmd = [acme, "--issue", "-d", ident, "--standalone", "-k", "2048"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if r.returncode != 0:
+            return jsonify({"ok": False, "error": "issue failed",
+                            "output": (r.stdout or "") + (r.stderr or "")}), 500
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    try:
+        subprocess.run([acme, "--install-cert", "-d", ident,
+                        "--fullchain-file", "/etc/miner-monitor/ssl/fullchain.pem",
+                        "--key-file", "/etc/miner-monitor/ssl/privkey.pem",
+                        "--reloadcmd", "systemctl restart miner-monitor.service"],
+                       check=False, timeout=120)
+    except Exception:
+        pass
+    if not (os.path.exists("/etc/miner-monitor/ssl/fullchain.pem") and os.path.exists("/etc/miner-monitor/ssl/privkey.pem")):
+        return jsonify({"ok": False, "error": "cert install failed"}), 500
+    env_set("SSL_CERT", "/etc/miner-monitor/ssl/fullchain.pem")
+    env_set("SSL_KEY", "/etc/miner-monitor/ssl/privkey.pem")
+    env_set("SSL_IDENT", ident)
+    env_set("PANEL_COOKIE_SECURE", "1")
+    # Auto-renewal cron
+    try:
+        if typ == "ip":
+            cron_body = "# Auto-renew SSL certificate for miner-monitor (IP, every 5 days)\n0 3 */5 * * root /root/.acme.sh/acme.sh --renew -d %s --force >/dev/null 2>&1 && systemctl restart miner-monitor.service\n" % ident
+        else:
+            cron_body = "# Auto-renew SSL certificate for miner-monitor (domain, every 30 days)\n0 3 1,31 * * root /root/.acme.sh/acme.sh --renew -d %s --force >/dev/null 2>&1 && systemctl restart miner-monitor.service\n" % ident
+        with open("/etc/cron.d/miner-monitor-ssl", "w", encoding="utf-8") as _f:
+            _f.write(cron_body)
+        try:
+            os.chmod("/etc/cron.d/miner-monitor-ssl", 0o644)
+        except Exception:
+            pass
+    except Exception:
+        pass
+    try:
+        subprocess.Popen(["systemctl", "restart", "miner-monitor.service"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception:
+        pass
+    return jsonify({"ok": True, "ident": ident})
+
+
+@app.route("/api/manage/ssl_disable", methods=["POST"])
+def api_manage_ssl_disable():
+    env_set("SSL_CERT", "")
+    env_set("SSL_KEY", "")
+    env_set("SSL_IDENT", "")
+    env_set("PANEL_COOKIE_SECURE", "0")
+    try:
+        os.remove("/etc/cron.d/miner-monitor-ssl")
+    except Exception:
+        pass
+    try:
+        subprocess.Popen(["systemctl", "restart", "miner-monitor.service"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception:
+        pass
+    return jsonify({"ok": True})
+
+
 def offline_watcher():
     while True:
         time.sleep(30)
@@ -1035,7 +1372,63 @@ if __name__ == "__main__":
     load_esp()
     load_events()
     threading.Thread(target=offline_watcher, daemon=True).start()
-    from werkzeug.serving import WSGIRequestHandler
+    from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
     WSGIRequestHandler.server_version = "web"
     WSGIRequestHandler.sys_version = ""
-    app.run(host="0.0.0.0", port=PORT, threaded=True)
+
+    class DualWSGIRequestHandler(WSGIRequestHandler):
+        def make_environ(self):
+            env = super().make_environ()
+            try:
+                if isinstance(self.connection, ssl.SSLSocket):
+                    env["wsgi.url_scheme"] = "https"
+            except Exception:
+                pass
+            return env
+
+    class DualProtocolServer(ThreadedWSGIServer):
+        def __init__(self, host, port, app, ssl_context=None):
+            super().__init__(host, port, app, handler=DualWSGIRequestHandler,
+                            passthrough_errors=False, ssl_context=None)
+            self._ssl_context = ssl_context
+        def get_request(self):
+            sock, addr = self.socket.accept()
+            try:
+                sock.settimeout(1.0)
+                peeked = sock.recv(1, socket.MSG_PEEK)
+            except Exception:
+                peeked = b""
+            if self._ssl_context is not None:
+                if peeked == b"\x16":
+                    try:
+                        ssock = self._ssl_context.wrap_socket(sock, server_side=True)
+                        return ssock, addr
+                    except Exception:
+                        try:
+                            sock.close()
+                        except Exception:
+                            pass
+                        raise
+                # HTTPS is enabled: refuse plain HTTP so traffic stays encrypted.
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+                raise ConnectionAbortedError("plain http disabled")
+            return sock, addr
+
+    ssl_cert = env_get("SSL_CERT")
+    ssl_key = env_get("SSL_KEY")
+    ssl_ctx = None
+    if ssl_cert and ssl_key and os.path.exists(ssl_cert) and os.path.exists(ssl_key):
+        try:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(ssl_cert, ssl_key)
+            ssl_ctx = ctx
+        except Exception:
+            ssl_ctx = None
+    server = DualProtocolServer("0.0.0.0", PORT, app, ssl_context=ssl_ctx)
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()

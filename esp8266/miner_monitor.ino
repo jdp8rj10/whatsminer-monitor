@@ -12,6 +12,7 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266HTTPClient.h>
 #include <WiFiClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 
 ADC_MODE(ADC_VCC);
@@ -19,9 +20,9 @@ ADC_MODE(ADC_VCC);
 // ---- Configuration (edit these) ----
 const char* WIFI_SSID = "YOUR_WIFI_NAME";
 const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
-const char* SERVER_URL = "http://YOUR_SERVER_IP:2727/api/report";
-const char* SERVER_ESP_URL = "http://YOUR_SERVER_IP:2727/api/esp";
-const char* SERVER_CMD_URL = "http://YOUR_SERVER_IP:2727/api/esp/command";
+const char* SERVER_URL = "https://YOUR_SERVER_IP:2727/api/report";
+const char* SERVER_ESP_URL = "https://YOUR_SERVER_IP:2727/api/esp";
+const char* SERVER_CMD_URL = "https://YOUR_SERVER_IP:2727/api/esp/command";
 // Shared token for server ESP endpoints (printed by install.sh)
 const char* ESP_TOKEN = "REPLACE_WITH_ESP_TOKEN";
 
@@ -33,7 +34,7 @@ const unsigned long POLL_INTERVAL_MS = 10000;
 const unsigned long ESP_INFO_INTERVAL_MS = 30000;
 
 // DHT11 sensor: DATA pin -> D4 (GPIO2). Module has pull-up; bare sensor needs 10k to 3V3.
-const uint8_t DHT_PIN = D4;
+const uint8_t DHT_PIN = 2;
 
 // ---- runtime stats ----
 int gLastReportCode = 0;
@@ -155,7 +156,7 @@ bool sendOldCommand(const char* ip, const char* jsonCmd, String& resp) {
 bool fetchNew(const char* ip, DynamicJsonDocument& out) {
   String resp;
   if (!sendNewCommand(ip, "{\"cmd\":\"get.miner.status\",\"param\":\"summary+pools+edevs\"}", resp)) return false;
-  DynamicJsonDocument doc(16384);
+  DynamicJsonDocument doc(8192);
   DeserializationError err = deserializeJson(doc, resp);
   if (err) return false;
   if (!doc.containsKey("msg")) return false;
@@ -209,18 +210,14 @@ bool fetchOld(const char* ip, DynamicJsonDocument& out) {
   if (d3.containsKey("DEVS")) out["edevs"] = d3["DEVS"];
   else if (d3.containsKey("edevs")) out["edevs"] = d3["edevs"];
 
-  // try error code
-  String re;
-  if (sendOldCommand(ip, "{\"cmd\":\"get_error_code\"}", re)) {
-    DynamicJsonDocument de(4096);
-    if (!deserializeJson(de, re)) out["errors"] = de;
-  }
   return true;
 }
 
 void postReport(const char* ip, DynamicJsonDocument& doc) {
   if (WiFi.status() != WL_CONNECTED) return;
-  WiFiClient client;
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setBufferSizes(8192, 512);
   HTTPClient http;
   http.begin(client, SERVER_URL);
   http.addHeader("Content-Type", "application/json");
@@ -232,6 +229,9 @@ void postReport(const char* ip, DynamicJsonDocument& doc) {
   serializeJson(doc, body);
   int code = http.POST(body);
   gLastReportCode = code;
+  Serial.print("postReport "); Serial.print(ip); Serial.print(" -> HTTP "); Serial.println(code);
+  Serial.print("  SSL err: "); Serial.println(client.getLastSSLError());
+  Serial.flush();
   http.end();
   (void)code;
 }
@@ -289,10 +289,6 @@ void postEspInfo() {
   float dhtT = 0;
   float dhtH = 0;
   int dhtErr = readDht11(dhtT, dhtH);
-  if (dhtErr != 0) {
-    delay(1100);  // DHT11 needs >=1s between reads; retry once
-    dhtErr = readDht11(dhtT, dhtH);
-  }
   d["dht_ok"] = (dhtErr == 0);
   d["dht_err"] = dhtErr;
   if (dhtErr == 0) {
@@ -301,12 +297,19 @@ void postEspInfo() {
   }
   String body;
   serializeJson(d, body);
-  WiFiClient client;
+  Serial.println("postEspInfo: connecting HTTPS...");
+  Serial.flush();
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setBufferSizes(8192, 512);
   HTTPClient http;
   http.begin(client, SERVER_ESP_URL);
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-ESP-Token", ESP_TOKEN);
   int code = http.POST(body);
+  Serial.print("postEspInfo HTTPS code: "); Serial.println(code);
+  Serial.print("postEspInfo SSL err: "); Serial.println(client.getLastSSLError());
+  Serial.flush();
   http.end();
   (void)code;
 }
@@ -314,7 +317,9 @@ void postEspInfo() {
 // Ask the server for a pending manual refresh request. Returns its sequence number (0 = none).
 int fetchRefreshSeq() {
   if (WiFi.status() != WL_CONNECTED) return 0;
-  WiFiClient client;
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setBufferSizes(8192, 512);
   HTTPClient http;
   http.begin(client, SERVER_CMD_URL);
   http.addHeader("X-ESP-Token", ESP_TOKEN);
@@ -334,7 +339,9 @@ int fetchRefreshSeq() {
 // Tell the server that the refresh with this sequence number is done (data already posted).
 void ackRefresh(int seq) {
   if (WiFi.status() != WL_CONNECTED) return;
-  WiFiClient client;
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setBufferSizes(8192, 512);
   HTTPClient http;
   String url = String(SERVER_CMD_URL) + "?ack=" + String(seq);
   http.begin(client, url);
@@ -420,17 +427,34 @@ bool discoverMiners() {
 void setup() {
   gHeapBootFree = ESP.getFreeHeap();
   Serial.begin(115200);
+  delay(100);
+  Serial.println();
+  Serial.println("=== ESP8266 miner monitor boot ===");
+  Serial.print("free heap at boot: "); Serial.println(gHeapBootFree);
+  WiFi.setAutoReconnect(true);
+  WiFi.persistent(true);
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
+  Serial.print("connecting to WiFi: "); Serial.println(WIFI_SSID);
   unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 30000) {
     delay(500);
+    Serial.print(".");
   }
+  Serial.println();
   if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("WiFi connected, IP: "); Serial.println(WiFi.localIP());
+    Serial.print("free heap after WiFi: "); Serial.println(ESP.getFreeHeap());
+    Serial.flush();
+    // Post ESP info BEFORE discovery while heap is still clean (TLS needs ~16KB contiguous).
+    postEspInfo();
+    Serial.print("postEspInfo done, last report code: "); Serial.println(gLastReportCode);
+    Serial.flush();
+    gLastEspInfoAt = millis();
     discoverMiners();
     gLastScanAttemptMs = millis();
-    postEspInfo();
-    gLastEspInfoAt = millis();
+  } else {
+    Serial.println("WiFi FAILED to connect");
   }
 }
 
@@ -440,7 +464,7 @@ void pollMiners() {
   for (int i = 0; i < gMinerCount; i++) {
     String ipStr = gMinerIps[i].toString();
     const char* ip = ipStr.c_str();
-    DynamicJsonDocument doc(16384);
+    DynamicJsonDocument doc(8192);
     bool ok = fetchOld(ip, doc);
     if (!ok) {
       doc.clear();
