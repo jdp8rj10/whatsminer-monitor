@@ -136,9 +136,6 @@ sudo miner-monitor uninstall
 
 - پنل روی HTTP ساده است. برای استفاده روی اینترنت، آن را پشت پروکسی معکوس HTTPS
   (Caddy یا Nginx) بگذارید یا از تونل SSH استفاده کنید.
-- با HTTPS، خط `PANEL_COOKIE_SECURE=1` را به `/etc/miner-monitor.env` اضافه کنید
-  و سرویس را ری‌استارت کنید:
-  `sudo systemctl restart miner-monitor`.
 - رمز به‌صورت هش PBKDF2 در `/etc/miner-monitor.env` ذخیره می‌شود.
 - صفحه ورود محافظت CSRF دارد. بعد از ۵ رمز اشتباه از یک IP، ورود ۵ دقیقه قفل
   می‌شود.

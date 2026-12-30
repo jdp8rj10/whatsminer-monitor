@@ -182,6 +182,7 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
 .event-row.fail .event-kind{color:var(--bad)}
 .event-time{color:var(--muted);font-size:11px;margin-right:auto;white-space:nowrap}
 .event-detail{color:var(--muted);font-size:11.5px;margin-top:3px;line-height:1.7;word-break:break-word}
+.event-detail.event-err{color:var(--bad)}
 .events-empty{font-size:12.5px;color:var(--muted);padding:6px 0 2px}
 @media(max-width:640px){.esp-stats{grid-template-columns:repeat(2,1fr)}}
 
@@ -294,11 +295,9 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
       <div class="menu-section">ESP8266</div>
       <button class="btn btn-ghost" onclick="siteInfo()">ℹ️ اطلاعات ورود و توکن ESP</button>
       <button class="btn btn-ghost" onclick="siteEspToken()">🔐 نمایش توکن ESP</button>
-      <button class="btn btn-ghost" onclick="siteWifiSsid()">📶 نام WiFi برای ESP</button>
-      <button class="btn btn-ghost" onclick="siteWifiPass()">🔒 رمز WiFi برای ESP</button>
-      <div class="menu-section">SSL</div>
-      <button class="btn btn-ghost" onclick="siteSslIssue()">🛡 صدور گواهی SSL (IP/دامنه)</button>
-      <button class="btn btn-ghost" onclick="siteSslDisable()">🛡 غیرفعال کردن SSL</button>
+      <div class="menu-section">رله (2 کانال)</div>
+      <button class="btn btn-ghost" onclick="siteToggleRelay(1)">🔌 رله ۱: روشن/خاموش</button>
+      <button class="btn btn-ghost" onclick="siteToggleRelay(2)">🔌 رله ۲: روشن/خاموش</button>
       <div class="menu-section">سیستم</div>
       <button class="btn btn-danger" onclick="siteUninstall()">🗑 لغو نصب</button>
       <form method="post" action="/m1191/logout" style="width:100%">
@@ -326,9 +325,18 @@ function timeAgo(ts){
   const h=Math.floor(m/60); if(h<24) return h+' ساعت پیش';
   const d=Math.floor(h/24); return d+' روز پیش';
 }
+function updateRefreshLabel(){
+  const btn=document.getElementById('refreshBtn'); if(!btn||btn.disabled) return;
+  if(window.innerWidth<=768){
+    btn.textContent=lastMinerUpdate?('آخرین ارتباط: '+timeAgo(lastMinerUpdate)):'بدون ارتباط';
+  }else{
+    btn.textContent='↻ تازه‌سازی';
+  }
+}
 function renderLastUpdate(){
   const el=document.getElementById('meta'); if(!el) return;
   el.textContent=lastMinerUpdate?('آخرین ارتباط: '+timeAgo(lastMinerUpdate)):'بدون ارتباط';
+  updateRefreshLabel();
 }
 function fmtHash(n){if(n==null)return '-';if(typeof n==='number'){if(n>1e6)return (n/1e6).toFixed(2)+' MH/s';if(n>1e3)return (n/1e3).toFixed(2)+' kH/s';return n.toFixed(0)+' H/s'}return n}
 function fmtInt(n){if(n==null)return '-';return (typeof n==='number'?Math.round(n):n)}
@@ -444,6 +452,15 @@ function espCardHtml(d){
   }else{
     let extraRows='';
     if(info.dht_ok===false) extraRows+='<div class="meta-row"><span class="k">سنسور DHT11</span><span class="v warnv">جواب نداد؛ سیم DATA را به D4، VCC را به 3V3 و GND را به GND وصل کن.</span></div>';
+    const r1=d.relay&&d.relay['1'];
+    const r2=d.relay&&d.relay['2'];
+    const a1=info.relay1;
+    const a2=info.relay2;
+    let relayHtml='<div class="meta-row"><span class="k">رله ۱ (مطلوب/واقعی)</span><span class="v">'+(r1?'روشن':'خاموش')+' / '+(a1==null?'—':(a1?'روشن':'خاموش'))+'</span></div>'+
+      '<div class="meta-row"><span class="k">رله ۲ (مطلوب/واقعی)</span><span class="v">'+(r2?'روشن':'خاموش')+' / '+(a2==null?'—':(a2?'روشن':'خاموش'))+'</span></div>'+
+      '<div style="display:flex;gap:8px;margin-top:8px">'+
+      '<button class="btn btn-ghost btn-sm" style="flex:1" onclick="siteToggleRelay(1)">رله ۱</button>'+
+      '<button class="btn btn-ghost btn-sm" style="flex:1" onclick="siteToggleRelay(2)">رله ۲</button></div>';
     body='<div class="esp-stats">'+
       '<div class="stat"><div class="v">'+(sig.n!=null?(escHtml(sig.n)+' dBm'):'—')+'</div><div class="l">سیگنال WiFi'+(sig.txt?' • '+sig.txt:'')+'</div></div>'+
       '<div class="stat"><div class="v '+vccCls+'">'+vccTxt+'</div><div class="l">ولتاژ تغذیه</div></div>'+
@@ -451,7 +468,7 @@ function espCardHtml(d){
       '<div class="stat"><div class="v">'+humTxt+'</div><div class="l">رطوبت (DHT11)</div></div>'+
       '<div class="stat"><div class="v">'+cpuLoad+'</div><div class="l">استفاده CPU (تقریبی)</div></div>'+
       '<div class="stat"><div class="v">'+(up!=null?fmtDur(up):'—')+'</div><div class="l">آپ‌تایم</div></div>'+
-    '</div>'+extraRows;
+    '</div>'+relayHtml+extraRows;
   }
   return '<div class="card esp-card'+(stale?' stale':'')+'">'+
     '<div class="card-head">'+
@@ -473,11 +490,14 @@ function eventHtml(e){
   const cls=e.ok===false?'fail':(e.ok===true?'ok':'');
   const kind=EVENT_KIND_FA[e.kind]||e.kind||'رویداد';
   const exact=e.time?new Date(e.time*1000).toLocaleString('fa-IR'):'';
+  const errTxt=e.error?String(e.error):'';
+  const showErr=errTxt&&!(e.detail&&e.detail.indexOf(errTxt)>=0);
   return '<div class="event-row '+cls+'">'+
     '<span class="event-dot"></span>'+
     '<div class="event-main">'+
       '<div class="event-top"><span class="event-ip">'+escHtml(e.ip)+'</span><span class="event-kind">'+escHtml(kind)+'</span><span class="event-time" title="'+escHtml(exact)+'">'+(e.time?timeAgo(e.time):'—')+'</span></div>'+
       (e.detail?'<div class="event-detail">'+escHtml(e.detail)+'</div>':'')+
+      (showErr?'<div class="event-detail event-err">متن خطا: '+escHtml(errTxt)+'</div>':'')+
     '</div></div>';
 }
 function eventsCardHtml(d){
@@ -618,7 +638,7 @@ async function refreshAll(){
     if(res.some(ok=>!ok)) throw new Error('داده‌ای دریافت نشد');
     toast('✓ بروز شد');
   }catch(e){toast('خطا در بروزرسانی: '+e.message)}
-  finally{if(btn){btn.disabled=false;btn.textContent='↻ تازه‌سازی'}}
+  finally{if(btn){btn.disabled=false;updateRefreshLabel()}}
 }
 function openManage(ip,name){
   manageIp=ip; currentIp=ip;
@@ -652,12 +672,17 @@ async function sitePanelPass(){closeSiteMenu();const v=prompt('رمز پنل ج�
 async function siteMinerPass(){closeSiteMenu();const v=prompt('رمز ادمین ماینرها:');if(v===null)return;try{await api('/api/manage/miner_password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:v})});toast('✓ رمز ماینرها تغییر کرد')}catch(e){toast('خطا: '+e.message)}}
 async function sitePort(){closeSiteMenu();const v=prompt('پورت پنل:');if(v===null)return;try{await api('/api/manage/port',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({port:v})});toast('✓ پورت تغییر کرد')}catch(e){toast('خطا: '+e.message)}}
 async function siteTelegram(){closeSiteMenu();const t=prompt('توکن ربات تلگرام (خالی = بدون تغییر):');const c=prompt('چت‌آیدی تلگرام (خالی = بدون تغییر):');try{await api('/api/manage/telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,chat:c})});toast('✓ تلگرام ذخیره شد')}catch(e){toast('خطا: '+e.message)}}
-async function siteInfo(){closeSiteMenu();try{const d=await api('/api/manage/info');openTextModal('اطلاعات', 'آدرس: '+d.panel_url+'\nیوزر: '+d.panel_user+'\nرمز ماینر: '+d.miner_password+'\nپورت: '+d.port+'\nESP token: '+d.esp_token+'\nESP WiFi SSID: '+d.esp_wifi_ssid+'\nESP WiFi pass: '+d.esp_wifi_pass+'\nSSL: '+(d.ssl_enabled?'فعال ('+d.ssl_ident+')':'غیرفعال'))}catch(e){toast('خطا: '+e.message)}}
+async function siteInfo(){closeSiteMenu();try{const d=await api('/api/manage/info');openTextModal('اطلاعات', 'آدرس: '+d.panel_url+'\nیوزر: '+d.panel_user+'\nرمز ماینر: '+d.miner_password+'\nپورت: '+d.port+'\nESP token: '+d.esp_token)}catch(e){toast('خطا: '+e.message)}}
 async function siteEspToken(){closeSiteMenu();try{const d=await api('/api/manage/esp_token');prompt('توکن ESP (کپی کن):',d.token)}catch(e){toast('خطا: '+e.message)}}
-async function siteWifiSsid(){closeSiteMenu();const v=prompt('نام WiFi برای ESP8266:');if(v===null)return;try{await api('/api/manage/esp_wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:v})});toast('✓ ذخیره شد (ESP را دوباره فلش کن)')}catch(e){toast('خطا: '+e.message)}}
-async function siteWifiPass(){closeSiteMenu();const v=prompt('رمز WiFi برای ESP8266:');if(v===null)return;try{await api('/api/manage/esp_wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:v})});toast('✓ ذخیره شد (ESP را دوباره فلش کن)')}catch(e){toast('خطا: '+e.message)}}
-async function siteSslIssue(){closeSiteMenu();const type=prompt('نوع گواهی: 1 = IP، 2 = دامنه');if(type===null)return;const isIp=type.trim()==='1';let ident;if(isIp){ident=prompt('IP عمومی سرور (خالی = تشخیص خودکار):');if(ident===null)return}else{ident=prompt('نام دامنه:');if(ident===null)return}const email=prompt("ایمیل Let's Encrypt (اختیاری):");if(email===null)return;try{const d=await api('/api/manage/ssl_issue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:isIp?'ip':'domain',ident:(ident||'').trim(),email:(email||'').trim()})});toast('✓ گواهی SSL صادر شد: '+(d.ident||''))}catch(e){toast('خطا: '+e.message)}}
-async function siteSslDisable(){closeSiteMenu();if(!confirm('SSL غیرفعال شود؟'))return;try{await api('/api/manage/ssl_disable',{method:'POST'});toast('✓ SSL غیرفعال شد')}catch(e){toast('خطا: '+e.message)}}
+async function siteToggleRelay(ch){
+  closeSiteMenu();
+  try{
+    const d=await api('/api/relay');
+    const cur=!!(d.relay&&d.relay[String(ch)]);
+    const nd=await api('/api/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:ch,state:!cur})});
+    toast('✓ رله '+ch+': '+(nd.relay&&nd.relay[String(ch)]?'روشن':'خاموش'));
+  }catch(e){toast('خطا: '+e.message)}
+}
 async function siteUninstall(){closeSiteMenu();if(!confirm('نصب کامل حذف شود؟'))return;if(prompt('برای تایید، DELETE را تایپ کن:')!=='DELETE')return;try{await api('/api/manage/uninstall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'DELETE'})});toast('✓ حذف آغاز شد');setTimeout(()=>location.reload(),3000)}catch(e){toast('خطا: '+e.message)}}
 loadEsp();
 setInterval(loadEsp,15000);

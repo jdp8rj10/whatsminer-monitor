@@ -136,8 +136,6 @@ sudo miner-monitor uninstall
 
 - The panel uses plain HTTP. For internet use, put it behind an HTTPS reverse
   proxy (Caddy or Nginx) or use an SSH tunnel.
-- With HTTPS, add `PANEL_COOKIE_SECURE=1` to `/etc/miner-monitor.env` and restart:
-  `sudo systemctl restart miner-monitor`.
 - The password is stored as a PBKDF2 hash in `/etc/miner-monitor.env`.
 - The login page has CSRF protection and a lockout after 5 wrong passwords from
   one IP for 5 minutes.

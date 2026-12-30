@@ -6,7 +6,6 @@ import json
 import os
 import secrets
 import socket
-import ssl
 import subprocess
 import threading
 import time
@@ -22,18 +21,6 @@ DATA_DIR = os.environ.get("MINER_DATA_DIR", "/var/lib/miner-monitor")
 ENV_FILE = os.environ.get("MINER_ENV_FILE", "/etc/miner-monitor.env")
 DATA_FILE = os.path.join(DATA_DIR, "data.json")
 
-def _ssl_cert_present():
-    try:
-        with open(ENV_FILE, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.rstrip("\n")
-                if line.startswith("SSL_CERT="):
-                    val = line.split("=", 1)[1].strip()
-                    return bool(val) and os.path.exists(val)
-    except Exception:
-        pass
-    v = os.environ.get("SSL_CERT", "").strip()
-    return bool(v) and os.path.exists(v)
 os.makedirs(DATA_DIR, exist_ok=True)
 
 app = Flask(__name__, template_folder=os.path.join(BASE_DIR, "templates"),
@@ -59,6 +46,31 @@ EVENT_MAX = 200
 REFRESH = {"seq": 0, "requested_at": 0, "done_seq": 0, "done_at": 0}
 REFRESH_LOCK = threading.Lock()
 
+# Relay desired state (2 channels)
+RELAY_FILE = os.path.join(DATA_DIR, "relay.json")
+RELAY_STATE = {"1": False, "2": False}
+RELAY_LOCK = threading.Lock()
+
+def load_relay():
+    global RELAY_STATE
+    try:
+        with open(RELAY_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            RELAY_STATE = {
+                "1": bool(d.get("1", False)),
+                "2": bool(d.get("2", False)),
+            }
+    except Exception:
+        pass
+
+def save_relay():
+    try:
+        with open(RELAY_FILE, "w", encoding="utf-8") as f:
+            json.dump(RELAY_STATE, f, ensure_ascii=False)
+    except Exception:
+        pass
+
 def load_events():
     global EVENTS
     try:
@@ -75,13 +87,14 @@ def save_events():
     except Exception:
         pass
 
-def add_event(ip, kind, detail, ok=True):
+def add_event(ip, kind, detail, ok=True, error=""):
     ev = {
         "id": int(time.time() * 1000),
         "time": now(),
         "ip": str(ip),
         "kind": str(kind),
         "detail": str(detail or ""),
+        "error": str(error or ""),
         "ok": bool(ok),
     }
     with EVENTS_LOCK:
@@ -184,7 +197,7 @@ app.config.update(
     SESSION_COOKIE_NAME="miner_session",
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=(os.environ.get("PANEL_COOKIE_SECURE", "").strip() == "1") or _ssl_cert_present(),
+    SESSION_COOKIE_SECURE=False,
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     MAX_CONTENT_LENGTH=64 * 1024,
 )
@@ -374,10 +387,10 @@ def get_token(ip):
     r = send_cmd(ip, {"cmd": "get_token"})
     msg = r.get("Msg") if isinstance(r, dict) else None
     if isinstance(msg, dict) and "salt" in msg:
-        return msg.get("time"), msg.get("salt"), msg.get("newsalt")
+        return msg.get("time"), msg.get("salt"), msg.get("newsalt"), None
     if isinstance(r, dict) and "salt" in r:
-        return r.get("time"), r.get("salt"), r.get("newsalt")
-    return None, None, None
+        return r.get("time"), r.get("salt"), r.get("newsalt"), None
+    return None, None, None, r
 
 
 def calc_token(password, salt, newsalt, timev):
@@ -409,11 +422,91 @@ def explain_write(r):
             r["_fa"] = why
     return r
 
+NET_REASON_FA = {
+    "no-route": "سرور مسیری به شبکهٔ ماینرها ندارد",
+    "unreachable": "میزبان در دسترس نیست",
+    "timeout": "پاسخی در مهلت مقرر نرسید",
+    "refused": "پورت 4028 بسته است",
+    "no-response": "ماینر پاسخی نداد",
+    "error": "خطای شبکه",
+}
+
+
+def write_error_text(r):
+    if not isinstance(r, dict):
+        return "پاسخ نامعتبر از ماینر"
+    if r.get("_fa"):
+        return str(r.get("_fa"))
+    if r.get("Code") in WRITE_ERR_FA:
+        return WRITE_ERR_FA.get(r.get("Code"))
+    if r.get("_error") or r.get("_reason"):
+        why = NET_REASON_FA.get(r.get("_reason")) or "خطای شبکه"
+        raw = str(r.get("_error") or "")
+        if raw and raw != why:
+            return "%s (%s)" % (why, raw)
+        return why
+    if r.get("Msg"):
+        return str(r.get("Msg"))
+    if r.get("STATUS") == "E":
+        return "فرمان رد شد"
+    return ""
+
+
+def write_failed(r):
+    if not isinstance(r, dict):
+        return True
+    if r.get("STATUS") == "S":
+        return False
+    return r.get("STATUS") == "E" or "_error" in r or "_reason" in r or r.get("STATUS") is None
+
+
+def payload_error_text(d):
+    if not isinstance(d, dict):
+        return ""
+    parts = []
+
+    def add(v):
+        if v in (None, "", 0, "0", {}, []):
+            return
+        if isinstance(v, dict):
+            s = v.get("reason") or v.get("cause") or v.get("msg") or v.get("description")
+            if s:
+                parts.append(str(s))
+            else:
+                for x in v.values():
+                    add(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                add(x)
+        else:
+            parts.append(str(v))
+
+    dev = d.get("device_info")
+    if isinstance(dev, dict):
+        add(dev.get("error-code"))
+    errs = d.get("errors")
+    if isinstance(errs, dict):
+        msg = errs.get("Msg") if isinstance(errs.get("Msg"), dict) else errs
+        for k, v in msg.items():
+            if str(k).lower() in ("reason", "cause", "msg", "description"):
+                add(v)
+            else:
+                add(v)
+    else:
+        add(errs)
+    if not parts and d.get("error"):
+        add(d.get("error"))
+    out = []
+    for p in parts:
+        if p not in out:
+            out.append(p)
+    return "; ".join(out)[:500]
+
+
 def log_action(ip, action, r):
-    failed = isinstance(r, dict) and r.get("STATUS") == "E"
-    if failed:
-        why = WRITE_ERR_FA.get(r.get("Code")) or r.get("Msg") or "فرمان رد شد"
-        add_event(ip, action, "%s (ناموفق: %s)" % (WRITE_OK_FA.get(action, action), why), ok=False)
+    if write_failed(r):
+        why = write_error_text(r) or "فرمان رد شد"
+        add_event(ip, action, "%s (ناموفق)" % WRITE_OK_FA.get(action, action), ok=False, error=why)
     else:
         add_event(ip, action, WRITE_OK_FA.get(action, action), ok=True)
 
@@ -422,9 +515,12 @@ def write_cmd(ip, cmd, password, extra=None):
     if not password:
         return {"STATUS": "E", "Code": 132, "Msg": "MINER_PASSWORD not set",
                 "_fa": "رمز ادمین ماینر در تنظیمات پنل تنظیم نشده است (MINER_PASSWORD)."}
-    timev, salt, newsalt = get_token(ip)
+    timev, salt, newsalt, err = get_token(ip)
     if not salt:
-        return {"STATUS": "E", "Code": 132, "Msg": "no token"}
+        if isinstance(err, dict) and ("_error" in err or "_reason" in err or err.get("STATUS") == "E"):
+            return err
+        return {"STATUS": "E", "Code": 132, "Msg": "no token",
+                "_error": "ماینر به درخواست توکن پاسخی نداد"}
     token = calc_token(password, salt, newsalt, timev)
     payload = {"cmd": cmd, "token": token, "time": timev}
     if extra:
@@ -648,8 +744,6 @@ def security_headers(resp):
     )
     if not request.path.startswith("/static/"):
         resp.headers["Cache-Control"] = "no-store"
-    if env_get("SSL_CERT"):
-        resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return resp
 
 
@@ -671,7 +765,8 @@ def report():
         STATE[ip] = data
         save_state()
     if prev_elapsed is not None and new_elapsed is not None and new_elapsed < prev_elapsed - 5:
-        add_event(ip, "auto", "آپ‌تایم ماینر از %d به %d ثانیه رسید؛ ریستارت تشخیص داده شد" % (prev_elapsed, new_elapsed))
+        add_event(ip, "auto", "آپ‌تایم ماینر از %d به %d ثانیه رسید؛ ریستارت تشخیص داده شد" % (prev_elapsed, new_elapsed),
+                  error=payload_error_text(data))
     threading.Thread(target=analyze_and_alert, args=(ip, data), daemon=True).start()
     return jsonify({"ok": True})
 
@@ -970,7 +1065,35 @@ def esp_command():
             except (TypeError, ValueError):
                 pass
         pending = REFRESH["seq"] if REFRESH["seq"] > REFRESH["done_seq"] else 0
-    return jsonify({"refresh_seq": pending})
+    with RELAY_LOCK:
+        relay = dict(RELAY_STATE)
+    return jsonify({"refresh_seq": pending, "relay": relay})
+
+
+@app.route("/api/relay", methods=["GET"])
+def api_relay_get():
+    with RELAY_LOCK:
+        return jsonify({"ok": True, "relay": dict(RELAY_STATE)})
+
+
+@app.route("/api/relay", methods=["POST"])
+def api_relay_set():
+    body = request.get_json(silent=True) or {}
+    ch = body.get("channel")
+    state = body.get("state")
+    with RELAY_LOCK:
+        if ch is not None:
+            key = str(ch)
+            if key not in ("1", "2"):
+                return jsonify({"ok": False, "error": "bad channel"}), 400
+            RELAY_STATE[key] = bool(state)
+        bulk = body.get("relay")
+        if isinstance(bulk, dict):
+            for k, v in bulk.items():
+                if k in ("1", "2"):
+                    RELAY_STATE[k] = bool(v)
+        save_relay()
+        return jsonify({"ok": True, "relay": dict(RELAY_STATE)})
 
 
 @app.route("/api/esp", methods=["POST"])
@@ -1030,7 +1153,9 @@ def esp_info():
         last_seen = ESP_STATE.get("last_seen") or 0
         source = ESP_STATE.get("source")
     online = bool(last_seen) and (now() - float(last_seen or 0) <= 60)
-    return jsonify({"online": online, "last_seen": last_seen, "source": source, "info": info})
+    with RELAY_LOCK:
+        relay = dict(RELAY_STATE)
+    return jsonify({"online": online, "last_seen": last_seen, "source": source, "info": info, "relay": relay})
 
 
 @app.route(PANEL_PATH + "/login", methods=["GET", "POST"])
@@ -1103,18 +1228,12 @@ def api_manage_info():
         ip = request.host
     except Exception:
         ip = "SERVER_IP"
-    ssl_ident = env_get("SSL_IDENT")
-    proto = "https" if env_get("SSL_CERT") else "http"
-    panel_url = "%s://%s/m1191/" % (proto, ip)
+    panel_url = "http://%s/m1191/" % ip
     return jsonify({
         "panel_user": env_get("PANEL_USER") or "admin",
         "miner_password": env_get("MINER_PASSWORD") or "admin",
         "port": port,
         "esp_token": token,
-        "esp_wifi_ssid": env_get("ESP_WIFI_SSID"),
-        "esp_wifi_pass": env_get("ESP_WIFI_PASS"),
-        "ssl_ident": ssl_ident,
-        "ssl_enabled": bool(env_get("SSL_CERT")),
         "panel_url": panel_url,
     })
 
@@ -1208,14 +1327,6 @@ def api_manage_telegram():
     return jsonify({"ok": True})
 
 
-@app.route("/api/manage/esp_wifi", methods=["POST"])
-def api_manage_esp_wifi():
-    body = request.get_json(silent=True) or {}
-    if "ssid" in body:
-        env_set("ESP_WIFI_SSID", str(body.get("ssid", "")).strip())
-    if "pass" in body:
-        env_set("ESP_WIFI_PASS", str(body.get("pass", "")).strip())
-    return jsonify({"ok": True})
 
 
 @app.route("/api/manage/esp_token", methods=["GET"])
@@ -1244,115 +1355,6 @@ def api_manage_uninstall():
 
 
 
-@app.route("/api/manage/ssl_issue", methods=["POST"])
-def api_manage_ssl_issue():
-    body = request.get_json(silent=True) or {}
-    typ = str(body.get("type", "")).strip().lower()
-    ident = str(body.get("ident", "")).strip()
-    email = str(body.get("email", "")).strip()
-    if typ not in ("ip", "domain"):
-        return jsonify({"ok": False, "error": "invalid type"}), 400
-    if typ == "ip" and not ident:
-        try:
-            r = subprocess.run(["curl", "-fsSL", "--max-time", "10", "https://api.ipify.org"],
-                               capture_output=True, text=True, timeout=15)
-            ident = (r.stdout or "").strip()
-        except Exception:
-            ident = ""
-        if not ident:
-            try:
-                r = subprocess.run(["curl", "-fsSL", "--max-time", "10", "https://ifconfig.me"],
-                                   capture_output=True, text=True, timeout=15)
-                ident = (r.stdout or "").strip()
-            except Exception:
-                ident = ""
-    if not ident:
-        return jsonify({"ok": False, "error": "empty ident"}), 400
-    if typ == "ip":
-        if not valid_ipv4(ident):
-            return jsonify({"ok": False, "error": "invalid ip"}), 400
-    else:
-        if " " in ident or "/" in ident:
-            return jsonify({"ok": False, "error": "invalid domain"}), 400
-    acme = "/root/.acme.sh/acme.sh"
-    if not os.path.exists(acme):
-        try:
-            if email:
-                subprocess.run(["bash", "-c", "curl -fsSL https://get.acme.sh | sh -s email=%s" % email],
-                               check=False, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            else:
-                subprocess.run(["bash", "-c", "curl -fsSL https://get.acme.sh | sh"],
-                               check=False, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception:
-            pass
-    if not os.path.exists(acme):
-        return jsonify({"ok": False, "error": "acme.sh not installed"}), 500
-    os.makedirs("/etc/miner-monitor/ssl", exist_ok=True)
-    if typ == "ip":
-        cmd = [acme, "--issue", "--server", "letsencrypt", "-d", ident, "--standalone",
-               "--certificate-profile", "shortlived", "--days", "5", "-k", "2048"]
-    else:
-        cmd = [acme, "--issue", "-d", ident, "--standalone", "-k", "2048"]
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-        if r.returncode != 0:
-            return jsonify({"ok": False, "error": "issue failed",
-                            "output": (r.stdout or "") + (r.stderr or "")}), 500
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)}), 500
-    try:
-        subprocess.run([acme, "--install-cert", "-d", ident,
-                        "--fullchain-file", "/etc/miner-monitor/ssl/fullchain.pem",
-                        "--key-file", "/etc/miner-monitor/ssl/privkey.pem",
-                        "--reloadcmd", "systemctl restart miner-monitor.service"],
-                       check=False, timeout=120)
-    except Exception:
-        pass
-    if not (os.path.exists("/etc/miner-monitor/ssl/fullchain.pem") and os.path.exists("/etc/miner-monitor/ssl/privkey.pem")):
-        return jsonify({"ok": False, "error": "cert install failed"}), 500
-    env_set("SSL_CERT", "/etc/miner-monitor/ssl/fullchain.pem")
-    env_set("SSL_KEY", "/etc/miner-monitor/ssl/privkey.pem")
-    env_set("SSL_IDENT", ident)
-    env_set("PANEL_COOKIE_SECURE", "1")
-    # Auto-renewal cron
-    try:
-        if typ == "ip":
-            cron_body = "# Auto-renew SSL certificate for miner-monitor (IP, every 5 days)\n0 3 */5 * * root /root/.acme.sh/acme.sh --renew -d %s --force >/dev/null 2>&1 && systemctl restart miner-monitor.service\n" % ident
-        else:
-            cron_body = "# Auto-renew SSL certificate for miner-monitor (domain, every 30 days)\n0 3 1,31 * * root /root/.acme.sh/acme.sh --renew -d %s --force >/dev/null 2>&1 && systemctl restart miner-monitor.service\n" % ident
-        with open("/etc/cron.d/miner-monitor-ssl", "w", encoding="utf-8") as _f:
-            _f.write(cron_body)
-        try:
-            os.chmod("/etc/cron.d/miner-monitor-ssl", 0o644)
-        except Exception:
-            pass
-    except Exception:
-        pass
-    try:
-        subprocess.Popen(["systemctl", "restart", "miner-monitor.service"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    except Exception:
-        pass
-    return jsonify({"ok": True, "ident": ident})
-
-
-@app.route("/api/manage/ssl_disable", methods=["POST"])
-def api_manage_ssl_disable():
-    env_set("SSL_CERT", "")
-    env_set("SSL_KEY", "")
-    env_set("SSL_IDENT", "")
-    env_set("PANEL_COOKIE_SECURE", "0")
-    try:
-        os.remove("/etc/cron.d/miner-monitor-ssl")
-    except Exception:
-        pass
-    try:
-        subprocess.Popen(["systemctl", "restart", "miner-monitor.service"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    except Exception:
-        pass
-    return jsonify({"ok": True})
-
 
 def offline_watcher():
     while True:
@@ -1371,63 +1373,12 @@ if __name__ == "__main__":
     load_state()
     load_esp()
     load_events()
+    load_relay()
     threading.Thread(target=offline_watcher, daemon=True).start()
     from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
     WSGIRequestHandler.server_version = "web"
     WSGIRequestHandler.sys_version = ""
-
-    class DualWSGIRequestHandler(WSGIRequestHandler):
-        def make_environ(self):
-            env = super().make_environ()
-            try:
-                if isinstance(self.connection, ssl.SSLSocket):
-                    env["wsgi.url_scheme"] = "https"
-            except Exception:
-                pass
-            return env
-
-    class DualProtocolServer(ThreadedWSGIServer):
-        def __init__(self, host, port, app, ssl_context=None):
-            super().__init__(host, port, app, handler=DualWSGIRequestHandler,
-                            passthrough_errors=False, ssl_context=None)
-            self._ssl_context = ssl_context
-        def get_request(self):
-            sock, addr = self.socket.accept()
-            try:
-                sock.settimeout(1.0)
-                peeked = sock.recv(1, socket.MSG_PEEK)
-            except Exception:
-                peeked = b""
-            if self._ssl_context is not None:
-                if peeked == b"\x16":
-                    try:
-                        ssock = self._ssl_context.wrap_socket(sock, server_side=True)
-                        return ssock, addr
-                    except Exception:
-                        try:
-                            sock.close()
-                        except Exception:
-                            pass
-                        raise
-                # HTTPS is enabled: refuse plain HTTP so traffic stays encrypted.
-                try:
-                    sock.close()
-                except Exception:
-                    pass
-                raise ConnectionAbortedError("plain http disabled")
-            return sock, addr
-
-    ssl_cert = env_get("SSL_CERT")
-    ssl_key = env_get("SSL_KEY")
-    ssl_ctx = None
-    if ssl_cert and ssl_key and os.path.exists(ssl_cert) and os.path.exists(ssl_key):
-        try:
-            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            ctx.load_cert_chain(ssl_cert, ssl_key)
-            ssl_ctx = ctx
-        except Exception:
-            ssl_ctx = None
-    server = DualProtocolServer("0.0.0.0", PORT, app, ssl_context=ssl_ctx)
+    server = ThreadedWSGIServer("0.0.0.0", PORT, app)
     try:
         server.serve_forever()
     finally:

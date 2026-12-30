@@ -12,7 +12,6 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266HTTPClient.h>
 #include <WiFiClient.h>
-#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 
 ADC_MODE(ADC_VCC);
@@ -20,9 +19,9 @@ ADC_MODE(ADC_VCC);
 // ---- Configuration (edit these) ----
 const char* WIFI_SSID = "YOUR_WIFI_NAME";
 const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
-const char* SERVER_URL = "https://YOUR_SERVER_IP:2727/api/report";
-const char* SERVER_ESP_URL = "https://YOUR_SERVER_IP:2727/api/esp";
-const char* SERVER_CMD_URL = "https://YOUR_SERVER_IP:2727/api/esp/command";
+const char* SERVER_URL = "http://YOUR_SERVER_IP:2727/api/report";
+const char* SERVER_ESP_URL = "http://YOUR_SERVER_IP:2727/api/esp";
+const char* SERVER_CMD_URL = "http://YOUR_SERVER_IP:2727/api/esp/command";
 // Shared token for server ESP endpoints (printed by install.sh)
 const char* ESP_TOKEN = "REPLACE_WITH_ESP_TOKEN";
 
@@ -36,6 +35,12 @@ const unsigned long ESP_INFO_INTERVAL_MS = 30000;
 // DHT11 sensor: DATA pin -> D4 (GPIO2). Module has pull-up; bare sensor needs 10k to 3V3.
 const uint8_t DHT_PIN = 2;
 
+// Relay module (2 channels, 5V). Most modules are active-LOW: LOW = relay ON.
+// JD-VCC and VCC jumpered, coil powered from the same 5V supply.
+const uint8_t RELAY1_PIN = 14; // D5 (GPIO14)
+const uint8_t RELAY2_PIN = 12; // D6 (GPIO12)
+const bool RELAY_ACTIVE_LOW = true;
+
 // ---- runtime stats ----
 int gLastReportCode = 0;
 unsigned long gLastPollMs = 0;
@@ -47,6 +52,8 @@ int gCpuLoadPct = 0;
 unsigned long gPostEspMs = 0;
 int gLastRefreshSeq = 0;
 int gManualRefresh = 0;
+bool gRelay1 = false;
+bool gRelay2 = false;
 IPAddress gMinerIps[MAX_MINERS];
 int gMinerCount = 0;
 unsigned long gLastScanAttemptMs = 0;
@@ -215,9 +222,7 @@ bool fetchOld(const char* ip, DynamicJsonDocument& out) {
 
 void postReport(const char* ip, DynamicJsonDocument& doc) {
   if (WiFi.status() != WL_CONNECTED) return;
-  WiFiClientSecure client;
-  client.setInsecure();
-  client.setBufferSizes(8192, 512);
+  WiFiClient client;
   HTTPClient http;
   http.begin(client, SERVER_URL);
   http.addHeader("Content-Type", "application/json");
@@ -230,10 +235,17 @@ void postReport(const char* ip, DynamicJsonDocument& doc) {
   int code = http.POST(body);
   gLastReportCode = code;
   Serial.print("postReport "); Serial.print(ip); Serial.print(" -> HTTP "); Serial.println(code);
-  Serial.print("  SSL err: "); Serial.println(client.getLastSSLError());
-  Serial.flush();
   http.end();
   (void)code;
+}
+
+void applyRelayState(bool s1, bool s2) {
+  gRelay1 = s1;
+  gRelay2 = s2;
+  int level1 = (s1 ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
+  int level2 = (s2 ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
+  digitalWrite(RELAY1_PIN, level1);
+  digitalWrite(RELAY2_PIN, level2);
 }
 
 void postEspInfo() {
@@ -286,6 +298,8 @@ void postEspInfo() {
   d["last_poll_ms"] = gLastPollMs;
   d["last_report_code"] = gLastReportCode;
   d["build"] = __DATE__ " " __TIME__;
+  d["relay1"] = gRelay1;
+  d["relay2"] = gRelay2;
   float dhtT = 0;
   float dhtH = 0;
   int dhtErr = readDht11(dhtT, dhtH);
@@ -297,19 +311,13 @@ void postEspInfo() {
   }
   String body;
   serializeJson(d, body);
-  Serial.println("postEspInfo: connecting HTTPS...");
-  Serial.flush();
-  WiFiClientSecure client;
-  client.setInsecure();
-  client.setBufferSizes(8192, 512);
+  WiFiClient client;
   HTTPClient http;
   http.begin(client, SERVER_ESP_URL);
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-ESP-Token", ESP_TOKEN);
   int code = http.POST(body);
-  Serial.print("postEspInfo HTTPS code: "); Serial.println(code);
-  Serial.print("postEspInfo SSL err: "); Serial.println(client.getLastSSLError());
-  Serial.flush();
+
   http.end();
   (void)code;
 }
@@ -317,9 +325,7 @@ void postEspInfo() {
 // Ask the server for a pending manual refresh request. Returns its sequence number (0 = none).
 int fetchRefreshSeq() {
   if (WiFi.status() != WL_CONNECTED) return 0;
-  WiFiClientSecure client;
-  client.setInsecure();
-  client.setBufferSizes(8192, 512);
+  WiFiClient client;
   HTTPClient http;
   http.begin(client, SERVER_CMD_URL);
   http.addHeader("X-ESP-Token", ESP_TOKEN);
@@ -330,6 +336,12 @@ int fetchRefreshSeq() {
     JsonDocument doc;
     if (!deserializeJson(doc, http.getString())) {
       seq = doc["refresh_seq"] | 0;
+      if (doc.containsKey("relay") && doc["relay"].is<JsonObject>()) {
+        JsonObject r = doc["relay"];
+        bool s1 = r["1"] | false;
+        bool s2 = r["2"] | false;
+        applyRelayState(s1, s2);
+      }
     }
   }
   http.end();
@@ -339,9 +351,7 @@ int fetchRefreshSeq() {
 // Tell the server that the refresh with this sequence number is done (data already posted).
 void ackRefresh(int seq) {
   if (WiFi.status() != WL_CONNECTED) return;
-  WiFiClientSecure client;
-  client.setInsecure();
-  client.setBufferSizes(8192, 512);
+  WiFiClient client;
   HTTPClient http;
   String url = String(SERVER_CMD_URL) + "?ack=" + String(seq);
   http.begin(client, url);
@@ -426,36 +436,39 @@ bool discoverMiners() {
 
 void setup() {
   gHeapBootFree = ESP.getFreeHeap();
+  pinMode(RELAY1_PIN, OUTPUT);
+  pinMode(RELAY2_PIN, OUTPUT);
+  digitalWrite(RELAY1_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
+  digitalWrite(RELAY2_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
   Serial.begin(115200);
   delay(100);
   Serial.println();
   Serial.println("=== ESP8266 miner monitor boot ===");
-  Serial.print("free heap at boot: "); Serial.println(gHeapBootFree);
+
   WiFi.setAutoReconnect(true);
   WiFi.persistent(true);
   WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.print("connecting to WiFi: "); Serial.println(WIFI_SSID);
-  unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 30000) {
-    delay(500);
-    Serial.print(".");
+  while (WiFi.status() != WL_CONNECTED) {
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASS);
+    unsigned long start = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - start < 30000) {
+      delay(500);
+      Serial.print(".");
+    }
+    Serial.println();
+    if (WiFi.status() != WL_CONNECTED) {
+      Serial.println("WiFi not found; wait 30s and try again");
+      delay(30000);
+    }
   }
-  Serial.println();
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.print("WiFi connected, IP: "); Serial.println(WiFi.localIP());
-    Serial.print("free heap after WiFi: "); Serial.println(ESP.getFreeHeap());
-    Serial.flush();
-    // Post ESP info BEFORE discovery while heap is still clean (TLS needs ~16KB contiguous).
-    postEspInfo();
-    Serial.print("postEspInfo done, last report code: "); Serial.println(gLastReportCode);
-    Serial.flush();
-    gLastEspInfoAt = millis();
-    discoverMiners();
-    gLastScanAttemptMs = millis();
-  } else {
-    Serial.println("WiFi FAILED to connect");
-  }
+  Serial.print("WiFi connected, IP: "); Serial.println(WiFi.localIP());
+  postEspInfo();
+  Serial.print("postEspInfo done, last report code: "); Serial.println(gLastReportCode);
+  gLastEspInfoAt = millis();
+  discoverMiners();
+  gLastScanAttemptMs = millis();
 }
 
 void pollMiners() {
@@ -489,8 +502,14 @@ void pollMiners() {
 
 void loop() {
   if (WiFi.status() != WL_CONNECTED) {
-    WiFi.reconnect();
-    delay(2000);
+    static unsigned long lastRetry = 0;
+    if (lastRetry == 0 || millis() - lastRetry >= 30000) {
+      lastRetry = millis();
+      Serial.println("WiFi lost; trying to reconnect");
+      WiFi.disconnect();
+      WiFi.begin(WIFI_SSID, WIFI_PASS);
+    }
+    delay(500);
     return;
   }
   // No miner found at boot: scan again from time to time.

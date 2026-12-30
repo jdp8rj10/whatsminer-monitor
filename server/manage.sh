@@ -81,12 +81,11 @@ restart_service() {
 }
 
 panel_url() {
-  local port ip proto
+  local port ip
   port="$(get_env MINER_PORT)"
   port="${port:-2727}"
   ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
-  if [ -n "$(get_env SSL_CERT)" ]; then proto="https"; else proto="http"; fi
-  echo "${proto}://${ip:-SERVER_IP}:${port}/m1191/"
+  echo "http://${ip:-SERVER_IP}:${port}/m1191/"
 }
 
 show_status() {
@@ -99,7 +98,7 @@ show_logs() {
 }
 
 show_login() {
-  local user pass_txt="(stored as hash - use option 5 to change)" token wifi_ssid wifi_pass ssl_ident
+  local user pass_txt="(stored as hash - use option 5 to change)" token
   user="$(get_env PANEL_USER)"
   user="${user:-admin}"
   if [ -z "$(get_env PANEL_PASSWORD_HASH)" ] && [ -n "$(get_env PANEL_PASSWORD)" ]; then
@@ -109,18 +108,12 @@ show_login() {
   if [ -z "$token" ] && [ -f "$DATA_DIR/esp_token" ]; then
     token="$(cat "$DATA_DIR/esp_token" 2>/dev/null || true)"
   fi
-  wifi_ssid="$(get_env ESP_WIFI_SSID)"
-  wifi_pass="$(get_env ESP_WIFI_PASS)"
-  ssl_ident="$(get_env SSL_IDENT)"
   echo "Panel URL  : $(panel_url)"
   echo "Panel user : $user"
   echo "Panel pass : $pass_txt"
   echo "Miner pass : $(get_env MINER_PASSWORD)"
   echo "Port       : $(get_env MINER_PORT)"
   echo "ESP token  : ${token:-(not set)}"
-  echo "ESP WiFi SSID: ${wifi_ssid:-(not set)}"
-  echo "ESP WiFi pass : ${wifi_pass:-(not set)}"
-  echo "SSL        : ${ssl_ident:-(disabled)}"
   echo "Config file: $ENV_FILE"
 }
 
@@ -189,128 +182,6 @@ set_telegram() {
   echo "Telegram settings saved."
 }
 
-change_esp_wifi_ssid() {
-  local cur new
-  cur="$(get_env ESP_WIFI_SSID)"
-  cur="${cur:-YOUR_WIFI_NAME}"
-  ask "ESP WiFi SSID [$cur]: " "$cur" new
-  set_env ESP_WIFI_SSID "$new"
-  echo "ESP WiFi SSID set to: $new"
-  echo "Update WIFI_SSID in esp8266/miner_monitor.ino and reflash the ESP8266."
-}
-
-change_esp_wifi_pass() {
-  local cur new
-  cur="$(get_env ESP_WIFI_PASS)"
-  cur="${cur:-YOUR_WIFI_PASSWORD}"
-  ask "ESP WiFi password [$cur]: " "$cur" new
-  set_env ESP_WIFI_PASS "$new"
-  echo "ESP WiFi password set."
-  echo "Update WIFI_PASS in esp8266/miner_monitor.ino and reflash the ESP8266."
-}
-
-ssl_issue() {
-  local choice ident email pub_ip _ans is_ip
-  echo "SSL certificate issue"
-  echo "1) IP address (Let's Encrypt, public IP only, ~5 day cert, auto-renews every 5 days)"
-  echo "2) Domain name (Let's Encrypt, ~90 day cert, auto-renews every 30 days)"
-  echo "0) Cancel"
-  ask "Choose [0]: " "0" choice
-  case "$choice" in
-    1)
-      is_ip=1
-      pub_ip=""
-      if command -v curl >/dev/null 2>&1; then
-        pub_ip="$(curl -fsSL --max-time 10 https://api.ipify.org 2>/dev/null || curl -fsSL --max-time 10 https://ifconfig.me 2>/dev/null || true)"
-      fi
-      if [ -n "$pub_ip" ]; then
-        echo "Detected public IP: $pub_ip"
-        ask "Use this IP? [Y/n]: " "Y" _ans
-        case "$_ans" in n|N|no|NO) ask "Public IP address: " "" ident ;; *) ident="$pub_ip" ;; esac
-      else
-        ask "Public IP address: " "" ident
-      fi
-      ;;
-    2)
-      is_ip=0
-      ask "Domain name: " "" ident
-      ;;
-    *) echo "Cancelled."; return 0 ;;
-  esac
-  [ -n "$ident" ] || { echo "No identifier given."; return 1; }
-  ask "Email for Let's Encrypt (optional): " "" email
-
-  if [ ! -x /root/.acme.sh/acme.sh ]; then
-    echo "Installing acme.sh..."
-    if [ -n "$email" ]; then
-      curl -fsSL https://get.acme.sh | sh -s email="$email" >/dev/null 2>&1 || true
-    else
-      curl -fsSL https://get.acme.sh | sh >/dev/null 2>&1 || true
-    fi
-  fi
-  if [ ! -x /root/.acme.sh/acme.sh ]; then
-    echo "acme.sh installation failed; aborting."
-    return 1
-  fi
-
-  mkdir -p /etc/miner-monitor/ssl
-  echo "Issuing certificate for $ident ..."
-  if [ "$is_ip" = "1" ]; then
-    if ! /root/.acme.sh/acme.sh --issue --server letsencrypt -d "$ident" --standalone --certificate-profile shortlived --days 5 -k 2048; then
-      echo "Certificate issuance failed."
-      return 1
-    fi
-  else
-    if ! /root/.acme.sh/acme.sh --issue -d "$ident" --standalone -k 2048; then
-      echo "Certificate issuance failed."
-      return 1
-    fi
-  fi
-
-  /root/.acme.sh/acme.sh --install-cert -d "$ident" \
-    --fullchain-file /etc/miner-monitor/ssl/fullchain.pem \
-    --key-file /etc/miner-monitor/ssl/privkey.pem \
-    --reloadcmd "systemctl restart miner-monitor.service" >/dev/null 2>&1 || true
-
-  if [ ! -f /etc/miner-monitor/ssl/fullchain.pem ] || [ ! -f /etc/miner-monitor/ssl/privkey.pem ]; then
-    echo "Certificate install failed."
-    return 1
-  fi
-
-  set_env SSL_CERT "/etc/miner-monitor/ssl/fullchain.pem"
-  set_env SSL_KEY "/etc/miner-monitor/ssl/privkey.pem"
-  set_env SSL_IDENT "$ident"
-  set_env PANEL_COOKIE_SECURE "1"
-
-  # Auto-renewal cron
-  if [ "$is_ip" = "1" ]; then
-    cat > /etc/cron.d/miner-monitor-ssl <<EOF
-# Auto-renew SSL certificate for miner-monitor (IP, every 5 days)
-0 3 */5 * * root /root/.acme.sh/acme.sh --renew -d $ident --force >/dev/null 2>&1 && systemctl restart miner-monitor.service
-EOF
-  else
-    cat > /etc/cron.d/miner-monitor-ssl <<EOF
-# Auto-renew SSL certificate for miner-monitor (domain, every 30 days)
-0 3 1,31 * * root /root/.acme.sh/acme.sh --renew -d $ident --force >/dev/null 2>&1 && systemctl restart miner-monitor.service
-EOF
-  fi
-  chmod 644 /etc/cron.d/miner-monitor-ssl
-
-  echo "SSL certificate issued and saved on server for $ident."
-  echo "Auto-renewal scheduled."
-  restart_service
-}
-
-ssl_disable() {
-  set_env SSL_CERT ""
-  set_env SSL_KEY ""
-  set_env SSL_IDENT ""
-  set_env PANEL_COOKIE_SECURE "0"
-  rm -f /etc/cron.d/miner-monitor-ssl
-  echo "SSL disabled."
-  restart_service
-}
-
 do_uninstall() {
   if [ "${1:-}" != "--yes" ]; then
     confirm "Remove the full installation?" || return 0
@@ -345,11 +216,7 @@ menu() {
     echo "8) Telegram settings"
     echo "9) Show panel URL and login info (and ESP token)"
     echo "10) Show ESP token"
-    echo "11) Set ESP WiFi SSID"
-    echo "12) Set ESP WiFi password"
-    echo "13) Issue SSL certificate (domain or IP)"
-    echo "14) Disable SSL"
-    echo "15) Uninstall"
+    echo "11) Uninstall"
     echo "0) Exit"
     local choice=""
     if [ -r /dev/tty ]; then
@@ -368,11 +235,7 @@ menu() {
       8) set_telegram ;;
       9) show_login ;;
       10) show_login | grep '^ESP token' || true ;;
-      11) change_esp_wifi_ssid ;;
-      12) change_esp_wifi_pass ;;
-      13) ssl_issue ;;
-      14) ssl_disable ;;
-      15) do_uninstall ;;
+      11) do_uninstall ;;
       0|q|exit) exit 0 ;;
       *) echo "Invalid option." ;;
     esac
@@ -397,20 +260,12 @@ case "${1:-}" in
   port)
     if [ -n "${2:-}" ]; then set_env MINER_PORT "$2"; restart_service; echo "Port set to: $2"; else change_port; fi
     ;;
-  wifi_ssid)
-    if [ -n "${2:-}" ]; then set_env ESP_WIFI_SSID "$2"; echo "ESP WiFi SSID set to: $2"; else change_esp_wifi_ssid; fi
-    ;;
-  wifi_pass)
-    if [ -n "${2:-}" ]; then set_env ESP_WIFI_PASS "$2"; echo "ESP WiFi password set."; else change_esp_wifi_pass; fi
-    ;;
   esp_token)
     show_login | grep '^ESP token' || true
     ;;
-  ssl_issue) ssl_issue ;;
-  ssl_disable) ssl_disable ;;
   uninstall)
     if [ "${2:-}" = "--yes" ]; then do_uninstall --yes; else do_uninstall; fi
     ;;
   ""|menu) menu ;;
-  *) echo "Use: miner-monitor [status|logs|restart|info|passwd|username|miner_password|port|wifi_ssid|wifi_pass|esp_token|ssl_issue|ssl_disable|uninstall]" ;;
+  *) echo "Use: miner-monitor [status|logs|restart|info|passwd|username|miner_password|port|esp_token|uninstall]" ;;
 esac

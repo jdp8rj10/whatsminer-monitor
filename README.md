@@ -156,8 +156,7 @@ docs/                       Install, API, and security docs
 ## Security notes
 
 - The panel is served over plain HTTP. For internet use, put it behind an HTTPS
-  reverse proxy (Caddy, Nginx) or use an SSH tunnel, and then set
-  `PANEL_COOKIE_SECURE=1` in `/etc/miner-monitor.env`.
+  reverse proxy (Caddy, Nginx) or use an SSH tunnel.
 - ESP endpoints require the `X-ESP-Token` header.
 - Do not share `/etc/miner-monitor.env`, `/var/lib/miner-monitor/esp_token`, or
   your edited sketch. They contain secrets.

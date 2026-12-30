@@ -27,8 +27,6 @@
 - The panel is plain HTTP. Passwords and cookies travel unencrypted over the
   network. Put it behind an HTTPS reverse proxy or an SSH tunnel for internet
   use.
-- When you use HTTPS, add `PANEL_COOKIE_SECURE=1` to `/etc/miner-monitor.env`
-  and restart the service.
 - Inline scripts/styles use `'unsafe-inline'` in the CSP because the templates
   contain inline JavaScript.
 - Login lockout is kept in memory per server process. A restart clears it.

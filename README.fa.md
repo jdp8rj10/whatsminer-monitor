@@ -155,8 +155,7 @@ docs/                       مستندات نصب، API و امنیت
 ## نکات امنیتی
 
 - پنل روی HTTP ساده است. برای استفاده روی اینترنت، آن را پشت پروکسی معکوس HTTPS
-  (Caddy، Nginx) بگذارید یا از تونل SSH استفاده کنید، و بعد
-  `PANEL_COOKIE_SECURE=1` را در `/etc/miner-monitor.env` بگذارید.
+  (Caddy، Nginx) بگذارید یا از تونل SSH استفاده کنید.
 - مسیرهای ESP هدر `X-ESP-Token` لازم دارند.
 - فایل `/etc/miner-monitor.env`، فایل `/var/lib/miner-monitor/esp_token` و اسکچ
   ویرایش‌شده را جایی منتشر نکنید. این‌ها رمز و توکن دارند.
