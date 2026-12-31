@@ -220,23 +220,52 @@ bool fetchOld(const char* ip, DynamicJsonDocument& out) {
   return true;
 }
 
+// POST JSON with retries. A new TCP connection can be dropped on the way to
+// the server (HTTP -1); wait a moment and retry on a fresh connection.
+int postJsonWithRetry(const char* url, const String& body, const char* tag, const char* ip) {
+  const int tries = 4;
+  int code = -1;
+  for (int attempt = 1; attempt <= tries; attempt++) {
+    if (WiFi.status() != WL_CONNECTED) { code = -101; break; }
+    WiFiClient client;
+    HTTPClient http;
+    http.setTimeout(3000);
+    http.begin(client, url);
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("X-ESP-Token", ESP_TOKEN);
+    code = http.POST(body);
+    String err = (code <= 0) ? HTTPClient::errorToString(code) : "";
+    http.end();
+    if (code > 0) {
+      Serial.print(tag); Serial.print(" ");
+      if (ip && ip[0]) { Serial.print(ip); Serial.print(" "); }
+      Serial.print("-> HTTP "); Serial.print(code);
+      if (attempt > 1) { Serial.print(" (try "); Serial.print(attempt); Serial.print(")"); }
+      Serial.println();
+      return code;
+    }
+    Serial.print(tag); Serial.print(" ");
+    if (ip && ip[0]) { Serial.print(ip); Serial.print(" "); }
+    Serial.print("-> HTTP "); Serial.print(code);
+    Serial.print(" try "); Serial.print(attempt); Serial.print("/"); Serial.print(tries);
+    if (err.length()) { Serial.print(" ["); Serial.print(err); Serial.print("]"); }
+    Serial.println();
+    if (attempt < tries) delay(700 * attempt);
+  }
+  Serial.print(tag); Serial.print(" ");
+  if (ip && ip[0]) { Serial.print(ip); Serial.print(" "); }
+  Serial.println("-> failed after retries");
+  return code;
+}
+
 void postReport(const char* ip, DynamicJsonDocument& doc) {
   if (WiFi.status() != WL_CONNECTED) return;
-  WiFiClient client;
-  HTTPClient http;
-  http.begin(client, SERVER_URL);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-ESP-Token", ESP_TOKEN);
   // add ip
   doc["ip"] = ip;
   doc["received_at"] = (double)millis() / 1000.0;
   String body;
   serializeJson(doc, body);
-  int code = http.POST(body);
-  gLastReportCode = code;
-  Serial.print("postReport "); Serial.print(ip); Serial.print(" -> HTTP "); Serial.println(code);
-  http.end();
-  (void)code;
+  gLastReportCode = postJsonWithRetry(SERVER_URL, body, "postReport", ip);
 }
 
 void applyRelayState(bool s1, bool s2) {
@@ -311,15 +340,7 @@ void postEspInfo() {
   }
   String body;
   serializeJson(d, body);
-  WiFiClient client;
-  HTTPClient http;
-  http.begin(client, SERVER_ESP_URL);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-ESP-Token", ESP_TOKEN);
-  int code = http.POST(body);
-
-  http.end();
-  (void)code;
+  postJsonWithRetry(SERVER_ESP_URL, body, "postEspInfo", "");
 }
 
 // Ask the server for a pending manual refresh request. Returns its sequence number (0 = none).

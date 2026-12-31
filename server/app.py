@@ -1170,24 +1170,21 @@ def login_page():
     password = request.form.get("password", "")
     status = 401
     error = "یوزر یا رمز اشتباه است."
-    if not check_csrf():
-        error = "نشست منقضی شد. صفحه را دوباره باز کن."
-        status = 400
+    # A stale login page or a missing cookie must not block a correct password.
+    wait = login_blocked_for(ip)
+    if wait > 0:
+        error = "تلاش‌های ناموفق زیاد بود. %d دقیقه دیگر دوباره تلاش کن." % ((wait + 59) // 60)
+        status = 429
+    elif verify_login(username, password):
+        login_succeeded(ip)
+        session.clear()
+        session["auth"] = AUTH_VERSION
+        session.permanent = True
+        session["csrf"] = secrets.token_urlsafe(24)
+        return redirect(PANEL_PATH + "/")
     else:
-        wait = login_blocked_for(ip)
-        if wait > 0:
-            error = "تلاش‌های ناموفق زیاد بود. %d دقیقه دیگر دوباره تلاش کن." % ((wait + 59) // 60)
-            status = 429
-        elif verify_login(username, password):
-            login_succeeded(ip)
-            session.clear()
-            session["auth"] = AUTH_VERSION
-            session.permanent = True
-            session["csrf"] = secrets.token_urlsafe(24)
-            return redirect(PANEL_PATH + "/")
-        else:
-            login_failed(ip)
-            time.sleep(0.3)
+        login_failed(ip)
+        time.sleep(0.3)
     return render_template("login.html", error=error, username=username, csrf=csrf_token()), status
 
 
