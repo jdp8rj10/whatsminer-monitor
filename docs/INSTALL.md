@@ -64,6 +64,10 @@ providers, also open the panel TCP port in the provider firewall.
 - NodeMCU 1.0 (ESP-12E) or another ESP8266 board with 4 MB flash.
 - Optional DHT11 sensor: DATA -> D4 (GPIO2), VCC -> 3V3, GND -> GND.
   A bare sensor needs a 10k pull-up resistor from DATA to 3V3.
+- Optional 2-channel 5V relay module: VCC -> 5V (VIN), GND -> GND, IN1 -> D5 (GPIO14),
+  IN2 -> D6 (GPIO12). Most modules are active-LOW (LOW = relay on). If your module is
+  active-HIGH, set `RELAY_ACTIVE_LOW = false` in the sketch. Power the relay coil from
+  a separate 5V supply if the module has a JD-VCC jumper and the board resets.
 
 ### Arduino IDE
 
@@ -152,6 +156,9 @@ sudo miner-monitor uninstall
 - **No miner cards:** make sure the ESP and miners are on the same `/24` subnet.
   Check serial output at 115200 baud for `miner found:` lines.
 - **Write actions fail:** enable Miner API Switch and check `MINER_PASSWORD`.
+- **Relay does not switch or works in reverse:** check the IN1/IN2 wiring (D5/D6) and
+  the `RELAY_ACTIVE_LOW` setting. The relay keeps its last state in `/var/lib/miner-monitor/relay.json`.
+- **Relay change fails with 403:** refresh the panel page (CSRF token changed).
 - **Miner shows offline:** the panel marks a miner offline after 60 seconds
   without new data. Check the ESP logs and miner power/network.
 - **View logs:** `sudo miner-monitor logs` or

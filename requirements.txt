@@ -2,3 +2,4 @@ Flask>=2.0
 requests>=2.25
 Werkzeug>=2.0
 svix>=1.0
+temporalio==1.37.0; python_version >= "3.11"

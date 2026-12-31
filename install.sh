@@ -85,7 +85,7 @@ if ! "$PYTHON_BIN" -c 'import flask, requests, werkzeug' >/dev/null 2>&1; then
   echo "System Python packages not found, creating a virtual environment..."
   "$PYTHON_BIN" -m venv "$APP_DIR/venv"
   "$APP_DIR/venv/bin/pip" install --quiet --upgrade pip
-  "$APP_DIR/venv/bin/pip" install --quiet -r "$APP_DIR/requirements.txt"
+  "$APP_DIR/venv/bin/pip" install --quiet flask requests werkzeug
   PYTHON_BIN="$APP_DIR/venv/bin/python"
 fi
 

@@ -12,8 +12,11 @@
 - **CSRF:** all panel write requests need a valid CSRF token.
 - **ESP token:** `/api/report`, `/api/esp`, and `/api/esp/command` need the
   `X-ESP-Token` header. The token is random and stored with mode 600.
+- **Relay control:** `/api/relay` needs a session and CSRF token. The panel asks
+  for confirmation (Accept/Reject) before it sends a relay change. The confirmation
+  is a UI guard only; the server trusts the authenticated request.
 - **Input checks:** miner IPs must be valid IPv4 and must exist in the stored
-  state before any write command is sent.
+  state before any write command is sent. Relay channels accept only `1` or `2`.
 - **Request size:** bodies are limited to 64 KB.
 - **Headers:** CSP, `X-Content-Type-Options`, `X-Frame-Options: DENY`,
   `Referrer-Policy`, and `Permissions-Policy` are set. The server name header is
@@ -39,6 +42,7 @@
 - `/var/lib/miner-monitor/esp_token`
 - `/var/lib/miner-monitor/secret_key`
 - `/var/lib/miner-monitor/panel_auth.json`
+- `/etc/miner-monitor.env` also holds `SVIX_API_KEY` when outbound webhooks are used
 - Your edited `esp8266/miner_monitor.ino` (WiFi password, server IP, ESP token)
 
 The repository `.gitignore` excludes local secret and data files.

@@ -26,6 +26,13 @@ Persian README: [README.fa.md](README.fa.md)
 - Miner reset/reboot event log, with detection of automatic restarts.
 - Telegram alerts for zero hashrate, high temperature, high reject rate,
   inactive pools, and miner errors (optional).
+- Two-channel 5V relay control from the panel (D5/GPIO14 and D6/GPIO12, active-LOW).
+  Each relay change asks for confirmation first (Accept/Reject cards).
+- History charts: tap or click a card to open its chart. Ranges: last 30 minutes,
+  1 hour, 8 hours, 12 hours, 24 hours, and earlier days. Time step: 1 minute,
+  5 minutes (default), 30 minutes, 1 hour, 24 hours. History stays on the server
+  for 14 days; the ESP does no chart work.
+- Optional outbound webhooks through Svix for miner events.
 - Server management menu: `sudo miner-monitor`.
 
 ## Requirements
@@ -140,6 +147,7 @@ It does not need a miner IP list.
 - راهنمای فارسی: [docs/INSTALL.fa.md](docs/INSTALL.fa.md)
 - API reference: [docs/API.md](docs/API.md)
 - Security notes: [docs/SECURITY.md](docs/SECURITY.md)
+- Optional Temporal workflow: [temporal/README.md](temporal/README.md)
 
 ## Project structure
 
@@ -149,6 +157,8 @@ server/app.py               Flask server + API
 server/templates/           Panel and login pages
 server/static/              CSS and Vazirmatn fonts
 server/manage.sh            Server management menu
+server/webhooks.py          Optional Svix webhooks
+temporal/                   Optional Temporal workflow for durable miner commands
 install.sh                  One-line installer
 docs/                       Install, API, and security docs
 ```

@@ -184,6 +184,65 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
 .event-detail{color:var(--muted);font-size:11.5px;margin-top:3px;line-height:1.7;word-break:break-word}
 .event-detail.event-err{color:var(--bad)}
 .events-empty{font-size:12.5px;color:var(--muted);padding:6px 0 2px}
+/* Relays (toggle switches) */
+.relays{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.relay-item{display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(5,8,17,.5);border:1px solid var(--border);border-radius:12px;padding:9px 12px;transition:border-color .25s,background .25s,box-shadow .25s}
+.relay-item.on{border-color:rgba(16,185,129,.55);background:linear-gradient(180deg,rgba(16,185,129,.16),rgba(16,185,129,.04));box-shadow:0 0 18px rgba(16,185,129,.14)}
+.relay-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.relay-name{font-size:12.5px;font-weight:700;color:var(--text)}
+.relay-state{font-size:11px;font-weight:700;color:var(--bad)}
+.relay-item.on .relay-state{color:var(--ok)}
+.switch{position:relative;width:50px;height:27px;border-radius:99px;border:1px solid rgba(239,68,68,.5);background:rgba(239,68,68,.22);cursor:pointer;transition:background .25s,border-color .25s,box-shadow .25s;flex-shrink:0;padding:0}
+.switch .knob{position:absolute;top:2px;right:2px;width:21px;height:21px;border-radius:50%;background:#e5e9f5;transition:transform .25s cubic-bezier(.4,0,.2,1);box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.switch.on{background:linear-gradient(135deg,#10b981,#059669);border-color:rgba(16,185,129,.85);box-shadow:0 0 16px rgba(16,185,129,.45)}
+.switch.on .knob{transform:translateX(-23px);background:#fff}
+.switch:disabled{opacity:.55;cursor:wait}
+.switch:active{transform:scale(.95)}
+@media(max-width:420px){.relays{grid-template-columns:1fr}}
+
+/* Values that open a history chart */
+.clk{cursor:pointer}
+.stat.clk:hover{border-color:rgba(0,212,255,.5);box-shadow:0 0 0 1px rgba(0,212,255,.25)}
+.chip-pill.clk:hover{border-color:rgba(0,212,255,.55)}
+.chip-pill.clk:active,.stat.clk:active{transform:scale(.97)}
+.badge.clk:hover{filter:brightness(1.18)}
+.temp-block.clk{padding:2px 0;border-radius:10px}
+.temp-block.clk:active{opacity:.85}
+.pill.counts{cursor:pointer}
+.pill.counts:hover{border-color:rgba(0,212,255,.45)}
+.stat.clk .v,.chip-pill.clk .chip-val,.temp-block.clk .temp-label .val{text-decoration:underline dotted rgba(0,212,255,.45);text-underline-offset:4px}
+
+/* History chart modal */
+#chartModal .chart-box{max-width:820px}
+.chart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.chart-box h3.chart-title{margin:0;font-size:17px;font-weight:800;line-height:1.5}
+.chart-box h3.chart-title::before{content:none}
+.chart-sub{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.8}
+.chart-ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.chart-select{background:rgba(5,8,17,.6);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:7px 10px;font-family:inherit;font-size:12px;cursor:pointer;min-width:150px}
+.chart-res{display:flex;flex-wrap:wrap;gap:6px}
+.chart-res button{background:rgba(255,255,255,.05);border:1px solid var(--border);color:var(--muted);border-radius:9px;padding:6px 9px;font-family:inherit;font-size:11.5px;cursor:pointer}
+.chart-res button.on{background:rgba(0,212,255,.16);border-color:rgba(0,212,255,.6);color:var(--accent);font-weight:700}
+.chart-close{background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--text);width:34px;height:34px;border-radius:10px;cursor:pointer;font-size:16px;display:grid;place-items:center;flex-shrink:0}
+.chart-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.chart-stat{background:rgba(5,8,17,.5);border:1px solid var(--border);border-radius:12px;padding:9px 6px;text-align:center}
+.chart-stat .v{font-size:14.5px;font-weight:800;color:var(--accent);white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+.chart-stat .l{font-size:10px;color:var(--muted);margin-top:3px}
+.chart-body{background:rgba(5,8,17,.55);border:1px solid var(--border);border-radius:14px;padding:10px 8px 6px;min-height:220px;position:relative;direction:ltr}
+.chart-body svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.chart-empty{font-size:12.5px;color:var(--muted);text-align:center;padding:70px 12px;line-height:2;direction:rtl}
+.chart-tip{position:absolute;pointer-events:none;background:rgba(10,15,30,.97);border:1px solid var(--border2);border-radius:10px;padding:6px 10px;font-size:11px;color:var(--text);white-space:nowrap;display:none;z-index:2;box-shadow:var(--shadow);direction:rtl}
+@media(max-width:480px){.chart-stats{grid-template-columns:repeat(2,1fr)}.chart-box{padding:16px 12px}}
+/* Relay confirm dialog (small gray cards) */
+.confirm-box{max-width:380px;text-align:center}
+.confirm-msg{font-size:13px;color:var(--text);line-height:1.9;margin:6px 0 4px}
+.confirm-row{display:flex;gap:10px;justify-content:center;margin-top:16px}
+.confirm-card{flex:1;max-width:150px;background:rgba(5,8,17,.5);border:1px solid var(--border);border-radius:12px;padding:12px 8px;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;transition:border-color .2s,transform .15s,background .2s}
+.confirm-card.accept{color:var(--ok)}
+.confirm-card.reject{color:var(--bad)}
+.confirm-card.accept:hover{border-color:rgba(16,185,129,.6);background:rgba(16,185,129,.08)}
+.confirm-card.reject:hover{border-color:rgba(239,68,68,.6);background:rgba(239,68,68,.08)}
+.confirm-card:active{transform:scale(.96)}
 @media(max-width:640px){.esp-stats{grid-template-columns:repeat(2,1fr)}}
 
 /* Responsive */
@@ -235,7 +294,7 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
     </div>
     <div class="header-actions">
       <span class="pill pill-meta"><span class="dot"></span><span id="meta">در حال بارگذاری...</span></span>
-      <span class="pill counts">
+      <span class="pill counts" onclick="chartCounts()" title="نمودار تعداد ماینرهای آنلاین">
         <span class="cnt cnt-all">کل <b id="cntAll">–</b></span>
         <span class="cnt cnt-on">روشن <b id="cntOn">–</b></span>
         <span class="cnt cnt-off">خاموش <b id="cntOff">–</b></span>
@@ -292,6 +351,8 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
       <button class="btn btn-ghost" onclick="siteMinerPass()">⛏ تغییر رمز ادمین ماینرها</button>
       <button class="btn btn-ghost" onclick="sitePort()">🔌 تغییر پورت پنل</button>
       <button class="btn btn-ghost" onclick="siteTelegram()">✈️ تنظیم تلگرام</button>
+      <div class="menu-section">نمودار</div>
+      <button class="btn btn-ghost" onclick="siteChartRes()">⏱ گام زمانی پیش‌فرض نمودار</button>
       <div class="menu-section">ESP8266</div>
       <button class="btn btn-ghost" onclick="siteInfo()">ℹ️ اطلاعات ورود و توکن ESP</button>
       <button class="btn btn-ghost" onclick="siteEspToken()">🔐 نمایش توکن ESP</button>
@@ -314,9 +375,33 @@ main{position:relative;z-index:1;padding:18px 16px;max-width:1400px;margin:0 aut
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeTextModal()">بستن</button></div>
   </div>
 </div>
+<div class="modal" id="chartModal">
+  <div class="modal-box chart-box">
+    <div class="chart-head">
+      <div><h3 class="chart-title" id="chartTitle">نمودار</h3><div class="chart-sub" id="chartSub"></div></div>
+      <button class="chart-close" onclick="closeChart()" aria-label="بستن">✕</button>
+    </div>
+    <div class="chart-ctrl">
+      <select class="chart-select" id="chartDay" onchange="chartSetDay(this.value)" aria-label="انتخاب روز"></select>
+      <div class="chart-res" id="chartRes"></div>
+    </div>
+    <div class="chart-stats" id="chartStats"></div>
+    <div class="chart-body" id="chartBody"></div>
+  </div>
+</div>
+<div class="modal" id="confirmModal">
+  <div class="modal-box confirm-box">
+    <h3 id="confirmTitle">تایید</h3>
+    <div class="confirm-msg" id="confirmMsg"></div>
+    <div class="confirm-row">
+      <button type="button" class="confirm-card accept" id="confirmAccept" onclick="confirmAnswer(true)">Accept</button>
+      <button type="button" class="confirm-card reject" id="confirmReject" onclick="confirmAnswer(false)">Reject</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <script>
-let currentIp=null, manageIp=null, lastMinerUpdate=null;
+let currentIp=null, manageIp=null, lastMinerUpdate=null, lastMiners=[];
 function timeAgo(ts){
   if(!ts) return '—';
   const s=Math.max(0,Math.floor(Date.now()/1000-ts));
@@ -358,20 +443,22 @@ function tempColor(t){
   const c=g.map((v,i)=>Math.round(v+(rd[i]-v)*r));
   return 'rgb('+c.join(',')+')';
 }
-function tempBar(t){
-  if(t==null) return '<div class="temp-block"><div class="temp-label"><span>دما</span><span class="val" style="color:#5a6380">-</span></div><div class="tempbar"><div class="tempbar-fill" style="width:100%"></div></div><div class="temp-scale"><span>80°C</span><span>60°C</span></div></div>';
+function tempBar(t,ip){
+  const click=ip?(' clk" onclick="chartMiner(\''+ip+'\',\'temp\')" title="نمودار بیشترین دما"'):'"';
+  if(t==null) return '<div class="temp-block'+click+'><div class="temp-label"><span>دما</span><span class="val" style="color:#5a6380">-</span></div><div class="tempbar"><div class="tempbar-fill" style="width:100%"></div></div><div class="temp-scale"><span>80°C</span><span>60°C</span></div></div>';
   const pct=Math.min(100,Math.max(0,(t/80)*100));
   const col=tempColor(t);
-  return '<div class="temp-block"><div class="temp-label"><span>دما</span><span class="val" style="color:'+col+'">'+t.toFixed(1)+'°C</span></div><div class="tempbar"><div class="tempbar-fill" style="width:'+(100-pct)+'%"></div><span class="tempbar-val">'+t.toFixed(1)+'°C</span></div><div class="temp-scale"><span>80°C</span><span>60°C</span></div></div>';
+  return '<div class="temp-block'+click+'><div class="temp-label"><span>دما</span><span class="val" style="color:'+col+'">'+t.toFixed(1)+'°C</span></div><div class="tempbar"><div class="tempbar-fill" style="width:'+(100-pct)+'%"></div><span class="tempbar-val">'+t.toFixed(1)+'°C</span></div><div class="temp-scale"><span>80°C</span><span>60°C</span></div></div>';
 }
-function chipTempsHtml(ct){
+function chipTempsHtml(ct,ip){
   if(!ct || !ct.length) return '';
   const valid=ct.filter(t=>t!=null);
   if(!valid.length) return '';
   return '<div class="chips-row">'+ct.map((t,i)=>{
     if(t==null) return '';
     const col=tempColor(t);
-    return '<span class="chip-pill"><span class="chip-idx">چیپ '+(i+1)+'</span><span class="chip-val" style="color:'+col+'">'+t.toFixed(1)+'°</span></span>';
+    const clk=ip?(' clk" onclick="chartMiner(\''+ip+'\',\'chip\','+i+')" title="نمودار دمای این چیپ"'):'"';
+    return '<span class="chip-pill'+clk+'><span class="chip-idx">چیپ '+(i+1)+'</span><span class="chip-val" style="color:'+col+'">'+t.toFixed(1)+'°</span></span>';
   }).join('')+'</div>';
 }
 const REASON_FA={'no-route':'سرور مسیری به شبکهٔ ماینرها ندارد','unreachable':'میزبان در دسترس نیست','timeout':'پاسخی در مهلت مقرر نرسید','refused':'پورت 4028 بسته است','no-response':'ماینر پاسخی نداد','error':'خطای شبکه'};
@@ -445,28 +532,27 @@ function espCardHtml(d){
   const tempTxt=tempC!=null?tempC.toFixed(1)+' °C':'—';
   const humTxt=hum!=null?Math.round(hum)+' %':'—';
   const hasAny=seen||Object.keys(info).length;
-  const badge=online?'<span class="badge ok"><span class="dot"></span>آنلاین</span>':'<span class="badge bad"><span class="dot"></span>آفلاین</span>';
+  const badge=(online?'<span class="badge ok clk" onclick="chartEsp(\'online\')" title="نمودار وضعیت اتصال"><span class="dot"></span>آنلاین</span>':'<span class="badge bad clk" onclick="chartEsp(\'online\')" title="نمودار وضعیت اتصال"><span class="dot"></span>آفلاین</span>');
   let body;
   if(!hasAny){
     body='<div class="esp-empty">هنوز اطلاعاتی از ESP8266 نرسیده است.</div>';
   }else{
     let extraRows='';
     if(info.dht_ok===false) extraRows+='<div class="meta-row"><span class="k">سنسور DHT11</span><span class="v warnv">جواب نداد؛ سیم DATA را به D4، VCC را به 3V3 و GND را به GND وصل کن.</span></div>';
-    const r1=d.relay&&d.relay['1'];
-    const r2=d.relay&&d.relay['2'];
-    const a1=info.relay1;
-    const a2=info.relay2;
-    let relayHtml='<div class="meta-row"><span class="k">رله ۱ (مطلوب/واقعی)</span><span class="v">'+(r1?'روشن':'خاموش')+' / '+(a1==null?'—':(a1?'روشن':'خاموش'))+'</span></div>'+
-      '<div class="meta-row"><span class="k">رله ۲ (مطلوب/واقعی)</span><span class="v">'+(r2?'روشن':'خاموش')+' / '+(a2==null?'—':(a2?'روشن':'خاموش'))+'</span></div>'+
-      '<div style="display:flex;gap:8px;margin-top:8px">'+
-      '<button class="btn btn-ghost btn-sm" style="flex:1" onclick="siteToggleRelay(1)">رله ۱</button>'+
-      '<button class="btn btn-ghost btn-sm" style="flex:1" onclick="siteToggleRelay(2)">رله ۲</button></div>';
+    let relayHtml='<div class="relays">';
+    for(const ch of [1,2]){
+      const on=!!(d.relay&&d.relay[String(ch)]);
+      relayHtml+='<div class="relay-item'+(on?' on':'')+'">'+
+        '<div class="relay-info"><div class="relay-name">رله '+ch+'</div><div class="relay-state">'+(on?'روشن':'خاموش')+'</div></div>'+
+        '<button type="button" class="switch'+(on?' on':'')+'" role="switch" aria-checked="'+(on?'true':'false')+'" aria-label="رله '+ch+'" title="'+(on?'خاموش کن':'روشن کن')+'" onclick="toggleRelay('+ch+',this)"><span class="knob"></span></button></div>';
+    }
+    relayHtml+='</div>';
     body='<div class="esp-stats">'+
-      '<div class="stat"><div class="v">'+(sig.n!=null?(escHtml(sig.n)+' dBm'):'—')+'</div><div class="l">سیگنال WiFi'+(sig.txt?' • '+sig.txt:'')+'</div></div>'+
-      '<div class="stat"><div class="v '+vccCls+'">'+vccTxt+'</div><div class="l">ولتاژ تغذیه</div></div>'+
-      '<div class="stat"><div class="v">'+tempTxt+'</div><div class="l">دما (DHT11)</div></div>'+
-      '<div class="stat"><div class="v">'+humTxt+'</div><div class="l">رطوبت (DHT11)</div></div>'+
-      '<div class="stat"><div class="v">'+cpuLoad+'</div><div class="l">استفاده CPU (تقریبی)</div></div>'+
+      '<div class="stat clk" onclick="chartEsp(\'rssi\')" title="نمودار سیگنال WiFi"><div class="v">'+(sig.n!=null?(escHtml(sig.n)+' dBm'):'—')+'</div><div class="l">سیگنال WiFi'+(sig.txt?' • '+sig.txt:'')+'</div></div>'+
+      '<div class="stat clk" onclick="chartEsp(\'vcc\')" title="نمودار ولتاژ تغذیه"><div class="v '+vccCls+'">'+vccTxt+'</div><div class="l">ولتاژ تغذیه</div></div>'+
+      '<div class="stat clk" onclick="chartEsp(\'temp\')" title="نمودار دمای DHT11"><div class="v">'+tempTxt+'</div><div class="l">دما (DHT11)</div></div>'+
+      '<div class="stat clk" onclick="chartEsp(\'hum\')" title="نمودار رطوبت DHT11"><div class="v">'+humTxt+'</div><div class="l">رطوبت (DHT11)</div></div>'+
+      '<div class="stat clk" onclick="chartEsp(\'cpu\')" title="نمودار استفاده CPU"><div class="v">'+cpuLoad+'</div><div class="l">استفاده CPU (تقریبی)</div></div>'+
       '<div class="stat"><div class="v">'+(up!=null?fmtDur(up):'—')+'</div><div class="l">آپ‌تایم</div></div>'+
     '</div>'+relayHtml+extraRows;
   }
@@ -476,11 +562,13 @@ function espCardHtml(d){
       badge+
     '</div>'+body+'</div>';
 }
+let lastEsp=null;
 async function loadEsp(strict){
   const wrap=document.getElementById('espWrap'); if(!wrap) return false;
   try{
     const d=await api('/api/esp');
     if(!d||typeof d!=='object') throw new Error('پاسخ نامعتبر');
+    lastEsp=d;
     wrap.innerHTML=espCardHtml(d);
     return true;
   }catch(e){ if(strict) throw e; return false; }
@@ -538,6 +626,7 @@ async function loadMiners(strict){
   try{
     const miners=await api('/api/miners');
     if(!Array.isArray(miners)) throw new Error('پاسخ نامعتبر');
+    lastMiners=miners;
     const times=miners.map(x=>x.last_update).filter(Boolean);
     const last=times.length?Math.max(...times):null;
     lastMinerUpdate=last;
@@ -570,12 +659,12 @@ function cardHtml(m){
         <div class="worker-name">${name}</div>
         <div class="worker-ip">${m.ip}</div>
       </div>
-      <span class="badge ${badgeCls}"><span class="dot"></span>${badgeTxt}</span>
+      <span class="badge ${badgeCls} clk" onclick="chartMiner('${m.ip}','online')" title="نمودار وضعیت آنلاین"><span class="dot"></span>${badgeTxt}</span>
     </div>
-    ${tempBar(s.temp)}
-    ${chipTempsHtml(s.chip_temps)}
+    ${tempBar(s.temp, m.ip)}
+    ${chipTempsHtml(s.chip_temps, m.ip)}
     <div class="stats">
-      <div class="stat"><div class="v">${fmtHash(s.hashrate)}</div><div class="l">هش‌ریت</div></div>
+      <div class="stat clk" onclick="chartMiner('${m.ip}','hash')" title="نمودار هش‌ریت"><div class="v">${fmtHash(s.hashrate)}</div><div class="l">هش‌ریت</div></div>
       <div class="stat"><div class="v">${s.power!=null?s.power+' W':'-'}</div><div class="l">توان</div></div>
     </div>
     <div class="meta-row"><span class="k">مدت کار</span><span class="v">${uptime}</span></div>
@@ -661,7 +750,25 @@ window.addEventListener('orientationchange',()=>setTimeout(syncHeader,150));
 if(window.visualViewport) window.visualViewport.addEventListener('resize',syncHeader);
 function openSiteMenu(){const m=document.getElementById('siteMenuModal');m.classList.add('open');document.body.style.overflow='hidden';m.onclick=function(e){if(e.target===m)closeSiteMenu()}}
 function closeSiteMenu(){const m=document.getElementById('siteMenuModal');m.classList.remove('open');m.onclick=null;document.body.style.overflow=''}
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSiteMenu()})
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){confirmAnswer(false);closeSiteMenu();closeChart();}})
+let confirmResolve=null;
+function askConfirm(msg,title){
+  return new Promise(function(resolve){
+    if(confirmResolve) confirmResolve(false);
+    confirmResolve=resolve;
+    document.getElementById('confirmTitle').textContent=title||'تایید';
+    document.getElementById('confirmMsg').textContent=msg;
+    const m=document.getElementById('confirmModal');
+    m.classList.add('open'); document.body.style.overflow='hidden';
+    m.onclick=function(e){if(e.target===m)confirmAnswer(false)};
+  });
+}
+function confirmAnswer(ok){
+  const m=document.getElementById('confirmModal'); if(!m) return;
+  m.classList.remove('open'); m.onclick=null; document.body.style.overflow='';
+  const r=confirmResolve; confirmResolve=null;
+  if(r) r(!!ok);
+}
 function openTextModal(title,body){document.getElementById('textTitle').textContent=title;document.getElementById('textBody').textContent=body;document.getElementById('textModal').classList.add('open')}
 function closeTextModal(){document.getElementById('textModal').classList.remove('open')}
 async function siteStatus(){closeSiteMenu();try{const d=await api('/api/manage/status');openTextModal('وضعیت سرویس',d.output||'')}catch(e){toast('خطا: '+e.message)}}
@@ -679,11 +786,308 @@ async function siteToggleRelay(ch){
   try{
     const d=await api('/api/relay');
     const cur=!!(d.relay&&d.relay[String(ch)]);
+    const ok=await askConfirm('رله '+ch+' '+(cur?'خاموش':'روشن')+' شود؟','تغییر وضعیت رله');
+    if(!ok) return;
     const nd=await api('/api/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:ch,state:!cur})});
     toast('✓ رله '+ch+': '+(nd.relay&&nd.relay[String(ch)]?'روشن':'خاموش'));
+    loadEsp();
   }catch(e){toast('خطا: '+e.message)}
 }
+async function toggleRelay(ch, btn){
+  if(btn&&btn.disabled) return;
+  if(btn) btn.disabled=true;
+  try{
+    const d=await api('/api/relay');
+    const cur=!!(d.relay&&d.relay[String(ch)]);
+    const ok=await askConfirm('رله '+ch+' '+(cur?'خاموش':'روشن')+' شود؟','تغییر وضعیت رله');
+    if(!ok){ if(btn) btn.disabled=false; return; }
+    const nd=await api('/api/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:ch,state:!cur})});
+    const on=!!(nd.relay&&nd.relay[String(ch)]);
+    if(lastEsp){lastEsp.relay=nd.relay||lastEsp.relay;const w=document.getElementById('espWrap');if(w)w.innerHTML=espCardHtml(lastEsp);}
+    toast('✓ رله '+ch+': '+(on?'روشن':'خاموش'));
+  }catch(e){toast('خطا: '+e.message);if(btn)btn.disabled=false;}
+}
 async function siteUninstall(){closeSiteMenu();if(!confirm('نصب کامل حذف شود؟'))return;if(prompt('برای تایید، DELETE را تایپ کن:')!=='DELETE')return;try{await api('/api/manage/uninstall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'DELETE'})});toast('✓ حذف آغاز شد');setTimeout(()=>location.reload(),3000)}catch(e){toast('خطا: '+e.message)}}
+const CHART_RES=[{m:1,l:'۱ دقیقه'},{m:5,l:'۵ دقیقه'},{m:30,l:'۳۰ دقیقه'},{m:60,l:'۱ ساعت'},{m:1440,l:'۲۴ ساعت'}];
+const CHART_RANGES=[{s:1800,l:'۳۰ دقیقه گذشته'},{s:3600,l:'۱ ساعت گذشته'},{s:28800,l:'۸ ساعت گذشته'},{s:43200,l:'۱۲ ساعت گذشته'},{s:86400,l:'۲۴ ساعت گذشته'}];
+let chartState=null, chartRefKey='';
+function faToEnDigits(s){return String(s).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
+function chartDefaultRes(){
+  let v=5;
+  try{v=parseInt(localStorage.getItem('mm_chart_res')||'5',10);}catch(e){}
+  return CHART_RES.some(r=>r.m===v)?v:5;
+}
+function chartResLabel(m){const r=CHART_RES.find(x=>x.m===m);return r?r.l:(faToEnDigits(m)+' دقیقه');}
+function localDayKey(t){
+  const d=new Date(t*1000);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function dayStartTs(key){
+  const p=String(key).split('-');
+  return Math.floor(new Date(+p[0],+p[1]-1,+p[2],0,0,0).getTime()/1000);
+}
+function fmtDayFa(key){
+  const p=String(key).split('-');
+  try{return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('fa-IR');}catch(e){return key;}
+}
+function siteChartRes(){
+  closeSiteMenu();
+  const opts='1=۱ دقیقه، 5=۵ دقیقه، 30=۳۰ دقیقه، 60=۱ ساعت، 1440=۲۴ ساعت';
+  const v=prompt('گام زمانی پیش‌فرض نمودار به دقیقه ('+opts+'):', chartDefaultRes());
+  if(v===null) return;
+  const n=parseInt(faToEnDigits(v).trim(),10);
+  if(!CHART_RES.some(r=>r.m===n)){toast('مقدار باید یکی از این‌ها باشد: '+opts);return;}
+  try{localStorage.setItem('mm_chart_res',String(n));}catch(e){}
+  toast('✓ گام پیش‌فرض نمودار: '+chartResLabel(n));
+}
+function fmtChartTime(t,full){
+  const d=new Date(t*1000);
+  const ref=chartRefKey||localDayKey(Math.floor(Date.now()/1000));
+  try{
+    if(localDayKey(t)===ref){
+      return d.toLocaleTimeString('fa-IR',full?{hour:'2-digit',minute:'2-digit',second:'2-digit'}:{hour:'2-digit',minute:'2-digit'});
+    }
+    return full
+      ? d.toLocaleString('fa-IR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+      : d.toLocaleString('fa-IR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  }catch(e){return d.toLocaleString()}
+}
+function fmtChartVal(v,unit,type){
+  if(type==='bool') return v>=0.5?'آنلاین':'آفلاین';
+  const n=Number(v);
+  if(!isFinite(n)) return '—';
+  const s=Math.abs(n)>=100?n.toFixed(0):(Math.abs(n)>=10?n.toFixed(1):n.toFixed(2));
+  return s+(unit?(' '+unit):'');
+}
+function closeChart(){
+  const m=document.getElementById('chartModal'); if(!m) return;
+  m.classList.remove('open'); m.onclick=null; document.body.style.overflow=''; chartState=null;
+}
+function chartWindow(){
+  const st=chartState;
+  if(st.day){ const s=dayStartTs(st.day); return [s, s+86399]; }
+  const e=Math.floor(Date.now()/1000);
+  return [e-(st.range||86400), e];
+}
+function chartRangeLabel(s){const r=CHART_RANGES.find(x=>x.s===s);return r?r.l:'۲۴ ساعت گذشته';}
+function buildChartControls(){
+  const st=chartState; if(!st) return;
+  const now=Math.floor(Date.now()/1000);
+  const days=[];
+  for(const p of st.raw){
+    if(localDayKey(p[0])===localDayKey(now)) continue;
+    const k=localDayKey(p[0]);
+    if(days.indexOf(k)<0) days.push(k);
+  }
+  days.sort().reverse();
+  if(st.day && days.indexOf(st.day)<0) st.day='';
+  const sel=document.getElementById('chartDay');
+  if(sel){
+    sel.innerHTML=CHART_RANGES.map(r=>'<option value="r:'+r.s+'">'+r.l+'</option>').join('')+
+      days.map(k=>'<option value="d:'+k+'">'+escHtml(fmtDayFa(k))+'</option>').join('');
+    sel.value=st.day?('d:'+st.day):('r:'+(st.range||86400));
+  }
+}
+function chartSetDay(v){
+  if(!chartState) return;
+  v=String(v||'');
+  if(v.indexOf('d:')===0){
+    chartState.day=v.slice(2);
+  }else{
+    chartState.day='';
+    const s=parseInt(v.slice(2),10);
+    chartState.range=CHART_RANGES.some(r=>r.s===s)?s:86400;
+  }
+  renderChartView();
+}
+function chartSetRes(m){
+  if(!chartState) return;
+  chartState.res=m;
+  renderChartView();
+}
+async function openChart(spec){
+  if(!spec) return;
+  const m=document.getElementById('chartModal');
+  document.getElementById('chartTitle').textContent=spec.title||'نمودار';
+  document.getElementById('chartSub').textContent='در حال دریافت داده...';
+  document.getElementById('chartStats').innerHTML='';
+  document.getElementById('chartDay').innerHTML='';
+  document.getElementById('chartRes').innerHTML='';
+  document.getElementById('chartBody').innerHTML='<div class="chart-empty">در حال بارگذاری...</div>';
+  m.classList.add('open'); document.body.style.overflow='hidden';
+  m.onclick=function(e){if(e.target===m)closeChart()};
+  chartState=null;
+  let d;
+  try{ d=await api('/api/history?key='+encodeURIComponent(spec.key)); }
+  catch(e){ document.getElementById('chartSub').textContent=''; document.getElementById('chartBody').innerHTML='<div class="chart-empty">خطا در دریافت داده: '+escHtml(e.message)+'</div>'; return; }
+  if(!m.classList.contains('open')) return;
+  const pts=(d.points||[]).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[Number(p[0]),Number(p[1])]).filter(p=>isFinite(p[0])&&isFinite(p[1]));
+  if(!pts.length){
+    document.getElementById('chartSub').textContent='هنوز داده‌ای ثبت نشده است';
+    document.getElementById('chartBody').innerHTML='<div class="chart-empty">بعد از چند بروزرسانی ESP (هر ۱۰ تا ۳۰ ثانیه یک نقطه) این نمودار پر می‌شود.</div>';
+    return;
+  }
+  chartState={spec:spec, raw:pts, day:'', range:86400, res:chartDefaultRes()};
+  buildChartControls();
+  renderChartView();
+}
+function renderChartView(){
+  const st=chartState; if(!st) return;
+  const spec=st.spec, type=spec.type||'line', unit=spec.unit||'';
+  const resEl=document.getElementById('chartRes');
+  if(resEl) resEl.innerHTML=CHART_RES.map(r=>'<button type="button" onclick="chartSetRes('+r.m+')" class="'+(r.m===st.res?'on':'')+'">'+r.l+'</button>').join('');
+  const selVal=st.day?('d:'+st.day):('r:'+(st.range||86400));
+  const sel=document.getElementById('chartDay'); if(sel && sel.value!==selVal){ if(sel.querySelector('option[value="'+selVal+'"]')) sel.value=selVal; }
+  const now=Math.floor(Date.now()/1000);
+  chartRefKey=st.day||localDayKey(now);
+  const w=chartWindow(), start=w[0], end=w[1];
+  const raw=st.raw.filter(p=>p[0]>=start && p[0]<=end);
+  const dayTxt=st.day?('روز '+fmtDayFa(st.day)):chartRangeLabel(st.range||86400);
+  if(!raw.length){
+    document.getElementById('chartSub').textContent=dayTxt;
+    document.getElementById('chartStats').innerHTML='';
+    document.getElementById('chartBody').innerHTML='<div class="chart-empty">برای این بازه رکوردی ثبت نشده است.</div>';
+    return;
+  }
+  const bucket=st.res*60, agg=[];
+  let curKey=null, acc=null;
+  for(const p of raw){
+    const k=Math.floor((p[0]-start)/bucket);
+    if(k!==curKey){
+      if(acc) agg.push([acc[0],acc[1]/acc[2]]);
+      curKey=k; acc=[start+k*bucket+bucket/2, p[1], 1];
+    } else { acc[1]+=p[1]; acc[2]+=1; }
+  }
+  if(acc) agg.push([acc[0],acc[1]/acc[2]]);
+  renderChart(spec, raw, agg, start, end, dayTxt+' • گام '+chartResLabel(st.res)+' • '+raw.length+' نقطه');
+}
+function renderChart(spec,raw,agg,t0,t1,subText){
+  const type=spec.type||'line', unit=spec.unit||'';
+  const W=800,H=260,padL=58,padR=16,padT=16,padB=36;
+  const iw=W-padL-padR, ih=H-padT-padB;
+  let rawMin=Infinity,rawMax=-Infinity,sum=0;
+  for(const p of raw){if(p[1]<rawMin)rawMin=p[1];if(p[1]>rawMax)rawMax=p[1];sum+=p[1];}
+  const avgAll=sum/raw.length;
+  let vmin=rawMin, vmax=rawMax;
+  if(type==='bool'){vmin=0;vmax=1;}
+  else{
+    if(vmin===vmax){const dv=Math.abs(vmin)*0.05||1;vmin-=dv;vmax+=dv;}
+    const pad=(vmax-vmin)*0.12;vmin-=pad;vmax+=pad;
+  }
+  const X=t=>t1===t0?padL+iw:padL+((t-t0)/(t1-t0))*iw;
+  const Y=v=>padT+ih-((v-vmin)/(vmax-vmin))*ih;
+  const col=spec.color||(type==='bool'?'#10b981':'#00d4ff');
+  let g='';
+  const rows=4;
+  for(let i=0;i<=rows;i++){
+    const v=vmin+(vmax-vmin)*(i/rows), y=Y(v);
+    g+='<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+y.toFixed(1)+'" stroke="rgba(255,255,255,.07)" stroke-width="1"/>';
+    let lbl='';
+    if(type==='bool'){ if(i===0)lbl='آفلاین'; else if(i===rows)lbl='آنلاین'; }
+    else lbl=fmtChartVal(v,unit,type);
+    if(lbl) g+='<text x="'+(padL-8)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" fill="#8a93b5" font-size="11" font-family="Vazirmatn,sans-serif">'+escHtml(lbl)+'</text>';
+  }
+  const cols=3;
+  for(let i=0;i<=cols;i++){
+    const tt=t0+(t1-t0)*(i/cols), x=X(tt);
+    g+='<line x1="'+x.toFixed(1)+'" y1="'+padT+'" x2="'+x.toFixed(1)+'" y2="'+(padT+ih)+'" stroke="rgba(255,255,255,.05)" stroke-width="1"/>';
+    const anchor=i===0?'start':(i===cols?'end':'middle');
+    g+='<text x="'+x.toFixed(1)+'" y="'+(H-12)+'" text-anchor="'+anchor+'" fill="#8a93b5" font-size="10" font-family="Vazirmatn,sans-serif">'+escHtml(fmtChartTime(tt,false))+'</text>';
+  }
+  let dpath='';
+  if(type==='bool'){
+    dpath='M '+X(agg[0][0]).toFixed(1)+' '+Y(agg[0][1]).toFixed(1);
+    for(let i=1;i<agg.length;i++){
+      dpath+=' L '+X(agg[i][0]).toFixed(1)+' '+Y(agg[i-1][1]).toFixed(1)+' L '+X(agg[i][0]).toFixed(1)+' '+Y(agg[i][1]).toFixed(1);
+    }
+  }else{
+    dpath=agg.map((p,i)=>(i?'L ':'M ')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(' ');
+  }
+  const area=dpath+' L '+X(agg[agg.length-1][0]).toFixed(1)+' '+Y(vmin).toFixed(1)+' L '+X(agg[0][0]).toFixed(1)+' '+Y(vmin).toFixed(1)+' Z';
+  let marks='';
+  if(agg.length<=48){ marks=agg.map(p=>'<circle cx="'+X(p[0]).toFixed(1)+'" cy="'+Y(p[1]).toFixed(1)+'" r="2.4" fill="'+col+'"/>').join(''); }
+  const last=raw[raw.length-1];
+  const svg='<svg id="chartSvg" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg">'+
+    '<defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+col+'" stop-opacity=".32"/><stop offset="100%" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>'+
+    g+
+    '<path d="'+area+'" fill="url(#chartFill)"/>'+
+    '<path d="'+dpath+'" fill="none" stroke="'+col+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'+
+    marks+
+    '<circle cx="'+X(last[0]).toFixed(1)+'" cy="'+Y(last[1]).toFixed(1)+'" r="4.5" fill="'+col+'" stroke="#050811" stroke-width="2"/>'+
+    '<line id="chartCursor" x1="0" y1="'+padT+'" x2="0" y2="'+(padT+ih)+'" stroke="rgba(255,255,255,.35)" stroke-width="1" stroke-dasharray="4 4" style="display:none"/>'+
+    '<circle id="chartDot" cx="0" cy="0" r="5" fill="#fff" stroke="'+col+'" stroke-width="2.5" style="display:none"/>'+
+    '</svg>';
+  const statsEl=document.getElementById('chartStats');
+  if(type==='bool'){
+    const pct=Math.round(avgAll*100);
+    statsEl.innerHTML=
+      '<div class="chart-stat"><div class="v">'+escHtml(fmtChartVal(last[1],unit,type))+'</div><div class="l">وضعیت فعلی</div></div>'+
+      '<div class="chart-stat"><div class="v">'+pct+'٪</div><div class="l">مدت آنلاین</div></div>'+
+      '<div class="chart-stat"><div class="v">'+raw.length+'</div><div class="l">تعداد نقاط</div></div>'+
+      '<div class="chart-stat"><div class="v">'+escHtml(fmtChartTime(last[0],false))+'</div><div class="l">آخرین ثبت</div></div>';
+  }else{
+    statsEl.innerHTML=
+      '<div class="chart-stat"><div class="v">'+escHtml(fmtChartVal(last[1],unit,type))+'</div><div class="l">آخرین مقدار</div></div>'+
+      '<div class="chart-stat"><div class="v">'+escHtml(fmtChartVal(rawMin,unit,type))+'</div><div class="l">کمینه</div></div>'+
+      '<div class="chart-stat"><div class="v">'+escHtml(fmtChartVal(rawMax,unit,type))+'</div><div class="l">بیشینه</div></div>'+
+      '<div class="chart-stat"><div class="v">'+escHtml(fmtChartVal(avgAll,unit,type))+'</div><div class="l">میانگین</div></div>';
+  }
+  document.getElementById('chartSub').textContent=subText+' • از '+fmtChartTime(t0,false)+' تا '+fmtChartTime(t1,false)+' — برای دیدن مقدار، روی نمودار بکش';
+  const body=document.getElementById('chartBody');
+  body.innerHTML=svg+'<div class="chart-tip" id="chartTip"></div>';
+  const svgEl=document.getElementById('chartSvg');
+  const tip=document.getElementById('chartTip');
+  const cur=document.getElementById('chartCursor');
+  const dot=document.getElementById('chartDot');
+  function showAt(clientX){
+    const r=svgEl.getBoundingClientRect(), br=body.getBoundingClientRect();
+    if(!r.width) return;
+    const sx=(clientX-r.left)/r.width*W;
+    let best=0,bd=Infinity;
+    for(let i=0;i<agg.length;i++){const dx=Math.abs(X(agg[i][0])-sx);if(dx<bd){bd=dx;best=i;}}
+    const p=agg[best], px=X(p[0]), py=Y(p[1]);
+    cur.setAttribute('x1',px.toFixed(1)); cur.setAttribute('x2',px.toFixed(1)); cur.style.display='';
+    dot.setAttribute('cx',px.toFixed(1)); dot.setAttribute('cy',py.toFixed(1)); dot.style.display='';
+    const vt=(type==='bool'&&p[1]>0&&p[1]<1)?(Math.round(p[1]*100)+'٪ آنلاین'):fmtChartVal(p[1],unit,type);
+    tip.textContent=fmtChartTime(p[0],true)+' • '+vt;
+    tip.style.display='block';
+    const tw=tip.offsetWidth, th=tip.offsetHeight;
+    const leftPx=px/W*r.width, topPx=py/H*r.height;
+    let lx=leftPx-tw/2; lx=Math.max(4,Math.min(r.width-tw-4,lx));
+    let ly=topPx-th-12; if(ly<4) ly=topPx+14;
+    tip.style.left=(r.left-br.left+lx)+'px';
+    tip.style.top=(r.top-br.top+ly)+'px';
+  }
+  function hideTip(){tip.style.display='none';cur.style.display='none';dot.style.display='none';}
+  svgEl.addEventListener('pointermove',e=>showAt(e.clientX));
+  svgEl.addEventListener('pointerdown',e=>showAt(e.clientX));
+  svgEl.addEventListener('pointerleave',hideTip);
+}
+function chartMiner(ip,metric,idx){
+  const m=(lastMiners||[]).find(x=>x.ip===ip)||{};
+  const name=m.worker_name||ip;
+  const map={
+    online:{key:'miner:'+ip+':online',title:'وضعیت آنلاین — '+name,unit:'',type:'bool'},
+    temp:{key:'miner:'+ip+':temp',title:'بیشترین دمای چیپ — '+name,unit:'°C',type:'line'},
+    hash:{key:'miner:'+ip+':hash',title:'هش‌ریت — '+name,unit:'TH/s',type:'line'},
+    chip:{key:'miner:'+ip+':chip:'+idx,title:'دمای چیپ '+(idx+1)+' — '+name,unit:'°C',type:'line'}
+  };
+  openChart(map[metric]);
+}
+function chartEsp(metric){
+  const map={
+    online:{key:'esp:online',title:'وضعیت اتصال ESP8266',unit:'',type:'bool'},
+    rssi:{key:'esp:rssi',title:'سیگنال WiFi (RSSI) — ESP8266',unit:'dBm',type:'line'},
+    vcc:{key:'esp:vcc',title:'ولتاژ تغذیه — ESP8266',unit:'V',type:'line'},
+    temp:{key:'esp:temp',title:'دما (DHT11)',unit:'°C',type:'line'},
+    hum:{key:'esp:hum',title:'رطوبت (DHT11)',unit:'%',type:'line'},
+    cpu:{key:'esp:cpu',title:'استفاده CPU (تقریبی) — ESP8266',unit:'%',type:'line'}
+  };
+  openChart(map[metric]);
+}
+function chartCounts(){
+  openChart({key:'counts',title:'تعداد ماینرهای آنلاین',unit:'دستگاه',type:'line'});
+}
 loadEsp();
 setInterval(loadEsp,15000);
 loadEvents();

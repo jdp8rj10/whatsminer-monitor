@@ -71,6 +71,165 @@ def save_relay():
     except Exception:
         pass
 
+# Time-series history for charts (one point per ESP refresh report)
+HISTORY_FILE = os.path.join(DATA_DIR, "history.json")
+HISTORY = {"esp": {}, "miners": {}, "counts": []}
+HISTORY_LOCK = threading.Lock()
+HISTORY_SAVE_AT = 0
+HISTORY_MAX_POINTS = 900
+HISTORY_KEEP_SECONDS = 14 * 86400
+
+
+def load_history():
+    global HISTORY
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            HISTORY = {
+                "esp": d.get("esp") if isinstance(d.get("esp"), dict) else {},
+                "miners": d.get("miners") if isinstance(d.get("miners"), dict) else {},
+                "counts": d.get("counts") if isinstance(d.get("counts"), list) else [],
+            }
+    except Exception:
+        pass
+
+
+def _history_save_locked(force=False):
+    global HISTORY_SAVE_AT
+    t = now()
+    if not force and t - HISTORY_SAVE_AT < 10:
+        return
+    HISTORY_SAVE_AT = t
+    try:
+        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(HISTORY, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def _hist_push(series, t, v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return
+    if v != v:
+        return
+    t = int(t)
+    if series and t <= series[-1][0]:
+        t = series[-1][0] + 1
+    series.append([t, round(v, 2)])
+    while series and series[0][0] < t - HISTORY_KEEP_SECONDS:
+        series.pop(0)
+    # Too many points: average pairs in the older half to keep the file small.
+    while len(series) > HISTORY_MAX_POINTS:
+        half = len(series) // 2
+        merged = []
+        for i in range(0, half - 1, 2):
+            avg = (series[i][1] + series[i + 1][1]) / 2.0
+            merged.append([series[i][0], round(avg, 2)])
+        series[:] = merged + series[half:]
+
+
+def _miner_metrics(payload):
+    summary = _summary_dict(payload)
+    edevs = payload.get("edevs") or payload.get("DEVS") or []
+    if not isinstance(edevs, list):
+        edevs = []
+    chip_temps = []
+    for e in edevs:
+        if not isinstance(e, dict):
+            continue
+        t = None
+        for k in ("chip-temp-max", "chip-temp-avg", "Temperature", "temp", "chip_temp_max"):
+            if k in e and e.get(k) is not None:
+                t = e.get(k)
+                break
+        try:
+            chip_temps.append(float(t) if t is not None else None)
+        except (TypeError, ValueError):
+            chip_temps.append(None)
+    if not any((t is not None and t > 0) for t in chip_temps):
+        bt = summary.get("board-temperature")
+        if isinstance(bt, list) and bt:
+            new_ct = []
+            for t in bt:
+                try:
+                    new_ct.append(float(t))
+                except (TypeError, ValueError):
+                    new_ct.append(None)
+            if any((t is not None and t > 0) for t in new_ct):
+                chip_temps = new_ct
+    valid = [t for t in chip_temps if t is not None and t > 0]
+    temp = max(valid) if valid else None
+    hr = None
+    for k in ("hash-realtime", "hash-average", "hash-1min", "hash-15min"):
+        if summary.get(k) is not None:
+            try:
+                hr = float(summary.get(k))
+                break
+            except (TypeError, ValueError):
+                pass
+    if hr is None:
+        for k in ("MHS 5s", "MHS 1m", "MHS av", "MHS 5m"):
+            v = summary.get(k)
+            if v is not None:
+                try:
+                    hr = float(v) / 1000000.0
+                    break
+                except (TypeError, ValueError):
+                    pass
+    return chip_temps, temp, hr
+
+
+def record_miner_history(ip, data, t):
+    offline = bool(data.get("offline"))
+    chip_temps, temp, hr = [], None, None
+    if not offline:
+        try:
+            chip_temps, temp, hr = _miner_metrics(data)
+        except Exception:
+            chip_temps, temp, hr = [], None, None
+    with HISTORY_LOCK:
+        miners = HISTORY["miners"]
+        m = miners.get(ip)
+        if not isinstance(m, dict):
+            m = {}
+            miners[ip] = m
+        _hist_push(m.setdefault("online", []), t, 0 if offline else 1)
+        if not offline:
+            if temp is not None:
+                _hist_push(m.setdefault("temp", []), t, temp)
+            if hr is not None:
+                _hist_push(m.setdefault("hash", []), t, hr)
+            chips = m.get("chips")
+            if not isinstance(chips, dict):
+                chips = {}
+                m["chips"] = chips
+            for i, ct in enumerate(chip_temps):
+                if ct is not None and ct > 0:
+                    _hist_push(chips.setdefault(str(i), []), t, ct)
+        _history_save_locked()
+
+
+def record_esp_history(info, t):
+    with STATE_LOCK:
+        online = sum(
+            1 for d in STATE.values()
+            if isinstance(d, dict) and not d.get("offline")
+            and (t - float(d.get("received_at") or 0) <= 60)
+        )
+    with HISTORY_LOCK:
+        esp = HISTORY["esp"]
+        _hist_push(esp.setdefault("online", []), t, 1)
+        for src, key in (("rssi", "rssi"), ("vcc", "vcc"), ("temp_c", "temp"),
+                         ("humidity", "hum"), ("cpu_load", "cpu")):
+            v = info.get(src)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                _hist_push(esp.setdefault(key, []), t, v)
+        _hist_push(HISTORY["counts"], t, online)
+        _history_save_locked()
+
 def load_events():
     global EVENTS
     try:
@@ -194,7 +353,7 @@ AUTH_VERSION = hashlib.sha256(
 
 app.config.update(
     SECRET_KEY=_load_secret_key(),
-    SESSION_COOKIE_NAME="miner_session",
+    SESSION_COOKIE_NAME="miner_panel_session",
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=False,
@@ -764,6 +923,7 @@ def report():
         prev_elapsed = _payload_elapsed(STATE.get(ip) or {}) if ip in STATE else None
         STATE[ip] = data
         save_state()
+    record_miner_history(ip, data, data["received_at"])
     if prev_elapsed is not None and new_elapsed is not None and new_elapsed < prev_elapsed - 5:
         add_event(ip, "auto", "آپ‌تایم ماینر از %d به %d ثانیه رسید؛ ریستارت تشخیص داده شد" % (prev_elapsed, new_elapsed),
                   error=payload_error_text(data))
@@ -1127,6 +1287,7 @@ def esp_report():
                     removed = True
             if removed:
                 save_state()
+    record_esp_history(clean, now())
     return jsonify({"ok": True})
 
 
@@ -1156,6 +1317,28 @@ def esp_info():
     with RELAY_LOCK:
         relay = dict(RELAY_STATE)
     return jsonify({"online": online, "last_seen": last_seen, "source": source, "info": info, "relay": relay})
+
+
+@app.route("/api/history", methods=["GET"])
+def api_history():
+    key = str(request.args.get("key", "")).strip()
+    points = []
+    with HISTORY_LOCK:
+        if key == "counts":
+            points = list(HISTORY.get("counts") or [])
+        elif key.startswith("esp:"):
+            points = list((HISTORY.get("esp") or {}).get(key[4:]) or [])
+        elif key.startswith("miner:"):
+            parts = key.split(":")
+            if len(parts) >= 3:
+                ip = parts[1]
+                m = (HISTORY.get("miners") or {}).get(ip) if valid_ipv4(ip) else None
+                if isinstance(m, dict):
+                    if parts[2] == "chip" and len(parts) >= 4:
+                        points = list(((m.get("chips") or {}).get(parts[3])) or [])
+                    else:
+                        points = list(m.get(parts[2]) or [])
+    return jsonify({"ok": True, "key": key, "points": points})
 
 
 @app.route(PANEL_PATH + "/login", methods=["GET", "POST"])
@@ -1371,6 +1554,7 @@ if __name__ == "__main__":
     load_esp()
     load_events()
     load_relay()
+    load_history()
     threading.Thread(target=offline_watcher, daemon=True).start()
     from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
     WSGIRequestHandler.server_version = "web"

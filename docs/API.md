@@ -44,7 +44,42 @@ subnets.
 ### `GET|POST /api/esp/command`
 
 Header: `X-ESP-Token`. The ESP reads pending refresh commands and sends
-`?ack=<seq>` to confirm. Response: `{ "refresh_seq": <seq or 0> }`.
+`?ack=<seq>` to confirm. Response:
+`{ "refresh_seq": <seq or 0>, "relay": { "1": false, "2": false } }`.
+The `relay` object is the desired state of the two relay channels.
+
+## Relay routes
+
+### `GET /api/relay`
+
+Returns `{ "ok": true, "relay": { "1": false, "2": false } }`.
+
+### `POST /api/relay`
+
+Header: session cookie and `X-CSRF-Token`. Body for one channel:
+
+```json
+{ "channel": 1, "state": true }
+```
+
+`channel` is `1` or `2`. You can also send `{ "relay": { "1": true, "2": false } }`.
+Other channel numbers return `400`.
+
+## History route
+
+### `GET /api/history?key=<key>`
+
+Returns `{ "ok": true, "key": "...", "points": [[unix_time, value], ...] }`.
+
+Keys:
+
+- `counts`: number of online miners.
+- `esp:<metric>`: `online`, `rssi`, `vcc`, `temp`, `hum`, or `cpu`.
+- `miner:<ip>:<metric>`: `online`, `temp`, or `hash`.
+- `miner:<ip>:chip:<index>`: chip temperature.
+
+History is kept for 14 days and capped at 900 points per series (older points
+are averaged in pairs).
 
 ## Panel routes (session + CSRF on writes)
 
@@ -53,7 +88,10 @@ Header: `X-ESP-Token`. The ESP reads pending refresh commands and sends
 | `POST` | `/m1191/login` | Login form (`username`, `password`, `csrf`) |
 | `POST` | `/m1191/logout` | Logout (needs CSRF) |
 | `GET` | `/api/miners` | List of miners with status |
-| `GET` | `/api/esp` | ESP device info and online state |
+| `GET` | `/api/esp` | ESP device info, online state, and relay state |
+| `GET` | `/api/relay` | Relay desired state |
+| `POST` | `/api/relay` | Set relay channel state |
+| `GET` | `/api/history?key=...` | Time-series points for charts |
 | `POST` | `/api/refresh` | Ask the ESP to poll all miners now |
 | `GET` | `/api/refresh/status?seq=N` | Check whether refresh `N` is done |
 | `GET` | `/api/miner_events` | Reset/action event log |
