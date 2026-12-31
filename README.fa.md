@@ -140,6 +140,14 @@ ESP در زمان روشن شدن ساب‌نت را اسکن می‌کند و �
   در WhatsMinerTool -> Remote Ctrl گزینه **Miner API Switch** را فعال کنید و رمز
   ادمین ماینر را با رمز ماینر در نصب (`MINER_PASSWORD`، پیش‌فرض `admin`) یکی کنید.
 
+## تصاویر
+
+![پنل اصلی](docs/images/panel.png)
+
+![نمودار تاریخچه](docs/images/chart.png)
+
+![تایید رله](docs/images/confirm.png)
+
 ## مستندات
 
 - راهنمای نصب فارسی: [docs/INSTALL.fa.md](docs/INSTALL.fa.md)

@@ -141,6 +141,14 @@ It does not need a miner IP list.
   password to the same value as the miner password in the installer
   (`MINER_PASSWORD`, default `admin`).
 
+## Screenshots
+
+![Main panel](docs/images/panel.png)
+
+![History chart](docs/images/chart.png)
+
+![Relay confirmation](docs/images/confirm.png)
+
 ## Documentation
 
 - English install guide: [docs/INSTALL.md](docs/INSTALL.md)
