@@ -56,9 +56,9 @@ The installer:
 1. Downloads the project (if it is not already in the current folder).
 2. Installs the required packages.
 3. Asks for the panel username, password (Enter = random password), miner admin
-   password, panel port, and optional Telegram settings.
-4. Creates a random ESP token, writes `/etc/miner-monitor.env`, and starts the
-   `miner-monitor` systemd service.
+   password, panel port, optional Telegram settings, and an optional ESP token
+   (Enter = new token).
+4. Writes `/etc/miner-monitor.env` and starts the `miner-monitor` systemd service.
 5. Opens the panel port in `ufw` if `ufw` is active.
 6. Prints the panel URL, login, and ESP token.
 
@@ -140,14 +140,6 @@ It does not need a miner IP list.
   **Miner API Switch** in WhatsMinerTool -> Remote Ctrl, and set the miner admin
   password to the same value as the miner password in the installer
   (`MINER_PASSWORD`, default `admin`).
-
-## Screenshots
-
-![Main panel](docs/images/panel.png)
-
-![History chart](docs/images/chart.png)
-
-![Relay confirmation](docs/images/confirm.png)
 
 ## Documentation
 

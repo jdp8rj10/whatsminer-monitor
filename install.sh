@@ -118,9 +118,17 @@ echo "--- Telegram (optional) ---"
 read_tty "Telegram bot token [empty = skip]: " TG_TOKEN
 read_tty "Telegram chat id [empty = skip]: " TG_CHAT
 
+echo
+# Ask for an existing ESP token (optional). Press Enter to generate a new one.
+read_tty "ESP token [empty = new]: " ESP_TOKEN_INPUT
+
 echo "Finishing installation..."
 PASS_HASH="$(hash_pass "$PANEL_PASS")"
-ESP_TOKEN_VAL="$(gen_token)"
+if [ -n "${ESP_TOKEN_INPUT:-}" ]; then
+  ESP_TOKEN_VAL="$ESP_TOKEN_INPUT"
+else
+  ESP_TOKEN_VAL="$(gen_token)"
+fi
 
 mkdir -p /var/lib/miner-monitor
 chmod 700 /var/lib/miner-monitor

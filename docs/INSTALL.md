@@ -30,6 +30,7 @@ sudo bash install.sh
 | Panel port | `2727` | TCP port of the web panel |
 | Telegram bot token | empty | Optional; press Enter to skip |
 | Telegram chat id | empty | Optional; press Enter to skip |
+| ESP token | empty | Optional; press Enter to generate a new one |
 
 At the end the installer prints:
 
