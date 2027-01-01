@@ -101,6 +101,47 @@ ESP در زمان روشن شدن بازه `x.x.x.1` تا `x.x.x.254` ساب‌�
 اگر ماینری پیدا نشود، هر ۶۰ ثانیه دوباره اسکن می‌کند. هر ۱۰ ثانیه ماینرها را
 می‌خواند و هر ۳۰ ثانیه اطلاعات خودش را می‌فرستد.
 
+## ۲.۱ راه‌اندازی ESP32
+
+### سخت‌افزار
+
+- برد ESP32 با فلش 4 مگابایت (مثلاً ESP32 Dev Module).
+- سنسور DHT11 (اختیاری): DATA -> GPIO4، VCC -> 3V3، GND -> GND.
+  سنسور خام به مقاومت 10k بین DATA و 3V3 نیاز دارد.
+- ماژول رله ۲ کاناله ۵ ولت (اختیاری): VCC -> 5V (VIN)، GND -> GND، IN1 -> GPIO26،
+  IN2 -> GPIO27. بیشتر ماژول‌ها active-LOW هستند (LOW = رله روشن). اگر ماژول شما
+  active-HIGH است، در اسکچ مقدار `RELAY_ACTIVE_LOW = false` را بگذارید.
+
+### Arduino IDE
+
+1. Arduino IDE را نصب کنید.
+2. آدرس بوردهای ESP32 را در File -> Preferences اضافه کنید:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+3. در Boards Manager بسته **esp32** از Espressif Systems را نصب کنید.
+4. در Library Manager کتابخانه **ArduinoJson** نسخه 6.x از Benoit Blanchon را
+   نصب کنید. برای DHT11 کتابخانه لازم نیست.
+5. فایل `esp32/miner_monitor.ino` را باز کنید.
+6. بخش Configuration را ویرایش کنید:
+
+```cpp
+const char* WIFI_SSID = "YOUR_WIFI_NAME";
+const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
+const char* SERVER_URL = "http://YOUR_SERVER_IP:2727/api/report";
+const char* SERVER_ESP_URL = "http://YOUR_SERVER_IP:2727/api/esp";
+const char* SERVER_CMD_URL = "http://YOUR_SERVER_IP:2727/api/esp/command";
+const char* ESP_TOKEN = "REPLACE_WITH_ESP_TOKEN";
+```
+
+- `SERVER_IP`: IP عمومی سرور مجازی. پورت پنل را در هر سه آدرس بگذارید.
+- `ESP_TOKEN`: همان مقداری که اسکریپت نصب چاپ کرد، یا `sudo miner-monitor info`.
+7. برد ESP32 و پورت درست را انتخاب کنید.
+8. Upload را بزنید.
+
+ESP32 در زمان روشن شدن بازه `x.x.x.1` تا `x.x.x.254` ساب‌نت خودش را اسکن می‌کند.
+اگر ماینری پیدا نشود، هر ۶۰ ثانیه دوباره اسکن می‌کند. هر ۱۰ ثانیه ماینرها را
+می‌خواند و هر ۳۰ ثانیه اطلاعات خودش را می‌فرستد. اگر WiFi پیدا نشود، هر ۳۰
+ثانیه دوباره تلاش می‌کند.
+
 ## ۳. آماده‌سازی ماینر
 
 - فریم‌ور قدیمی از API پورت 4028 استفاده می‌کند (API خواندنی پیش‌فرض فعال است).

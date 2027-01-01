@@ -87,7 +87,7 @@ are averaged in pairs).
 | --- | --- | --- |
 | `POST` | `/m1191/login` | Login form (`username`, `password`, `csrf`) |
 | `POST` | `/m1191/logout` | Logout (needs CSRF) |
-| `GET` | `/api/miners` | List of miners with status |
+| `GET` | `/api/miners` | List of miners with status, including accepted/rejected share counts |
 | `GET` | `/api/esp` | ESP device info, online state, and relay state |
 | `GET` | `/api/relay` | Relay desired state |
 | `POST` | `/api/relay` | Set relay channel state |

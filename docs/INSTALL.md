@@ -101,6 +101,49 @@ The ESP scans `x.x.x.1` to `x.x.x.254` on its own subnet at boot. If no miner is
 found, it scans again every 60 seconds. It polls miners every 10 seconds and
 posts device info every 30 seconds.
 
+## 2.1 ESP32 setup
+
+### Hardware
+
+- ESP32 board with 4 MB flash (for example ESP32 Dev Module).
+- Optional DHT11 sensor: DATA -> GPIO4, VCC -> 3V3, GND -> GND.
+  A bare sensor needs a 10k pull-up resistor from DATA to 3V3.
+- Optional 2-channel 5V relay module: VCC -> 5V (VIN), GND -> GND, IN1 -> GPIO26,
+  IN2 -> GPIO27. Most modules are active-LOW (LOW = relay on). If your module is
+  active-HIGH, set `RELAY_ACTIVE_LOW = false` in the sketch. Power the relay coil
+  from a separate 5V supply if the module has a JD-VCC jumper and the board resets.
+
+### Arduino IDE
+
+1. Install Arduino IDE.
+2. Add the ESP32 boards URL in File -> Preferences:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+3. In Boards Manager install **esp32** by Espressif Systems.
+4. In Library Manager install **ArduinoJson** version 6.x by Benoit Blanchon.
+   No DHT library is needed.
+5. Open `esp32/miner_monitor.ino`.
+6. Edit the Configuration block:
+
+```cpp
+const char* WIFI_SSID = "YOUR_WIFI_NAME";
+const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
+const char* SERVER_URL = "http://YOUR_SERVER_IP:2727/api/report";
+const char* SERVER_ESP_URL = "http://YOUR_SERVER_IP:2727/api/esp";
+const char* SERVER_CMD_URL = "http://YOUR_SERVER_IP:2727/api/esp/command";
+const char* ESP_TOKEN = "REPLACE_WITH_ESP_TOKEN";
+```
+
+- `SERVER_IP`: public IP of the VPS. Use the panel port in all three URLs.
+- `ESP_TOKEN`: value printed by the installer, or run
+  `sudo miner-monitor info` on the server.
+7. Select your ESP32 board and the correct port.
+8. Click Upload.
+
+The ESP32 scans `x.x.x.1` to `x.x.x.254` on its own subnet at boot. If no miner is
+found, it scans again every 60 seconds. It polls miners every 10 seconds and
+posts device info every 30 seconds. WiFi is retried every 30 seconds if it is not
+found at boot.
+
 ## 3. Miner preparation
 
 - Old firmware uses the API on port 4028 (read API on by default).

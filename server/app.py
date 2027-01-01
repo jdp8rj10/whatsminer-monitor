@@ -1040,16 +1040,54 @@ def miners():
 
             pools_raw = d.get("pools") or d.get("POOLS") or []
             pools = []
+            accepted_total = 0
+            rejected_total = 0
+            has_accepted = False
+            has_rejected = False
+            def _to_int(v):
+                try:
+                    if v is None:
+                        return None
+                    return int(float(v))
+                except (TypeError, ValueError):
+                    return None
             for p in pools_raw if isinstance(pools_raw, list) else []:
                 if isinstance(p, dict):
                     url = p.get("url") or p.get("URL")
                     user = p.get("account") or p.get("User") or p.get("user") or p.get("worker")
                     status = p.get("status") or p.get("Status")
+                    acc = None
+                    rej = None
+                    for ak in ("Accepted", "accepted", "accepted_count", "accept"):
+                        if ak in p and p.get(ak) is not None:
+                            acc = _to_int(p.get(ak)); break
+                    for rk in ("Rejected", "rejected", "rejected_count", "reject"):
+                        if rk in p and p.get(rk) is not None:
+                            rej = _to_int(p.get(rk)); break
+                    if acc is not None:
+                        accepted_total += acc; has_accepted = True
+                    if rej is not None:
+                        rejected_total += rej; has_rejected = True
                     pools.append({
                         "url": url,
                         "user": user,
                         "status": status,
+                        "accepted": acc,
+                        "rejected": rej,
                     })
+            # fallback to summary-level Accepted/Rejected (old api stores totals there)
+            if not has_accepted:
+                for ak in ("Accepted", "accepted", "accepted_count"):
+                    if isinstance(summary, dict) and summary.get(ak) is not None:
+                        v = _to_int(summary.get(ak))
+                        if v is not None:
+                            accepted_total = v; has_accepted = True; break
+            if not has_rejected:
+                for rk in ("Rejected", "rejected", "rejected_count"):
+                    if isinstance(summary, dict) and summary.get(rk) is not None:
+                        v = _to_int(summary.get(rk))
+                        if v is not None:
+                            rejected_total = v; has_rejected = True; break
             worker_name = None
             if pools and pools[0].get("user"):
                 worker_name = pools[0]["user"]
@@ -1112,6 +1150,8 @@ def miners():
                     "hashrate": hashrate,
                     "power": power,
                     "elapsed": elapsed,
+                    "accepted": accepted_total if has_accepted else None,
+                    "rejected": rejected_total if has_rejected else None,
                 },
                 "pools": pools,
                 "status": {"mineroff": "false"},

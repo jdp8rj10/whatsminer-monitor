@@ -28,6 +28,7 @@ Persian README: [README.fa.md](README.fa.md)
   inactive pools, and miner errors (optional).
 - Two-channel 5V relay control from the panel (D5/GPIO14 and D6/GPIO12, active-LOW).
   Each relay change asks for confirmation first (Accept/Reject cards).
+- Each miner card shows accepted and rejected share counts from the panel.
 - History charts: tap or click a card to open its chart. Ranges: last 30 minutes,
   1 hour, 8 hours, 12 hours, 24 hours, and earlier days. Time step: 1 minute,
   5 minutes (default), 30 minutes, 1 hour, 24 hours. History stays on the server
@@ -38,7 +39,7 @@ Persian README: [README.fa.md](README.fa.md)
 ## Requirements
 
 - Ubuntu 20.04 / 22.04 / 24.04 or Debian 11/12 VPS, root access.
-- NodeMCU ESP8266 board (ESP-12E) with a USB cable.
+- NodeMCU ESP8266 board (ESP-12E) or an ESP32 board with a USB cable.
 - Whatsminer miners on the same LAN as the ESP8266.
 - Optional: DHT11 temperature/humidity sensor on pin D4 (GPIO2).
 
@@ -126,6 +127,32 @@ Direct commands: `sudo miner-monitor status | logs | restart | info | passwd | u
 The ESP scans the subnet at boot and every 60 seconds while no miner is found.
 It does not need a miner IP list.
 
+## ESP32 setup (Arduino IDE)
+
+The project also includes `esp32/miner_monitor.ino` for ESP32 boards. It does the
+same work as the ESP8266 sketch: scan the local `/24` subnet, read old/new miner
+APIs, post data every 10 seconds, and report ESP device info every 30 seconds.
+
+1. Install the Arduino IDE.
+2. Add the ESP32 boards URL in File -> Preferences -> Additional Boards Manager URLs:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+3. In Boards Manager install **esp32** by Espressif Systems.
+4. In Library Manager install **ArduinoJson** version 6.x by Benoit Blanchon.
+   No DHT library is needed.
+5. Open `esp32/miner_monitor.ino`.
+6. Edit the Configuration block at the top with your WiFi, server URLs, and ESP token.
+7. Select your ESP32 board (for example **ESP32 Dev Module**) and the correct port.
+8. Click Upload.
+
+ESP32 default pins in the sketch:
+- DHT11 DATA -> GPIO4
+- Relay IN1 -> GPIO26
+- Relay IN2 -> GPIO27
+- Relay module is active-LOW by default (`RELAY_ACTIVE_LOW = true`)
+
+The ESP32 sketch uses the ESP32 task watchdog, so the long subnet scan does not
+reset the board. It also retries WiFi every 30 seconds if WiFi is not found.
+
 ### Optional DHT11 sensor
 
 - Data pin -> D4 (GPIO2), VCC -> 3V3, GND -> GND.
@@ -153,6 +180,7 @@ It does not need a miner IP list.
 
 ```
 esp8266/miner_monitor.ino   ESP8266 sketch
+esp32/miner_monitor.ino     ESP32 sketch
 server/app.py               Flask server + API
 server/templates/           Panel and login pages
 server/static/              CSS and Vazirmatn fonts

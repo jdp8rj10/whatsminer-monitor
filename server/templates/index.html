@@ -667,6 +667,10 @@ function cardHtml(m){
       <div class="stat clk" onclick="chartMiner('${m.ip}','hash')" title="نمودار هش‌ریت"><div class="v">${fmtHash(s.hashrate)}</div><div class="l">هش‌ریت</div></div>
       <div class="stat"><div class="v">${s.power!=null?s.power+' W':'-'}</div><div class="l">توان</div></div>
     </div>
+    <div class="stats">
+      <div class="stat"><div class="v" style="background:none;color:var(--ok);-webkit-text-fill-color:var(--ok)">${s.accepted!=null?fmtInt(s.accepted):'-'}</div><div class="l">پذیرفته شده</div></div>
+      <div class="stat"><div class="v" style="color:var(--bad)">${s.rejected!=null?fmtInt(s.rejected):'-'}</div><div class="l">رد شده</div></div>
+    </div>
     <div class="meta-row"><span class="k">مدت کار</span><span class="v">${uptime}</span></div>
     <div class="meta-row"><span class="k">وضعیت</span><span class="v">${statusTxt}</span></div>
     ${!online?('<div class="card-err">'+(REASON_FA[m.error_reason]||m.error||'بدون ارتباط')+'</div>'):''}
